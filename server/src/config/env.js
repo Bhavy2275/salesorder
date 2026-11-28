@@ -39,7 +39,7 @@ const envSchema = z.object({
   RATE_LIMIT_MAX_REQUESTS: z.coerce.number().default(10),
 
   // CORS
-  ALLOWED_ORIGINS: z.string().default('http://localhost:3000'),
+  ALLOWED_ORIGINS: z.string().default('http://localhost:3000,https://salesorder-pi.vercel.app'),
 
   // OTP (optional in dev — skipped automatically if NODE_ENV != production)
   MSG91_AUTH_KEY: z.string().optional(),
