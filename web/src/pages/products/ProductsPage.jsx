@@ -1,5 +1,5 @@
-import React, { useState, useCallback } from 'react';
-import { store } from '../../store/appStore';
+import React, { useState, useCallback, useEffect } from 'react';
+import { productsApi, toProductForm, toProductPayload } from '../../api/products.api';
 import {
   Plus, Pencil, Trash2, Package, Search, X, Check, AlertTriangle
 } from 'lucide-react';
@@ -7,7 +7,7 @@ import {
 const CATEGORIES = ['Confectionery', 'Biscuits', 'Instant Food', 'Dairy', 'Staples', 'Household', 'Beverages', 'Personal Care', 'Other'];
 const EMOJIS     = ['📦','🍫','🍪','🍜','🧈','🧂','🧼','🥤','🧴','🫙','🛒','🍱'];
 
-function ProductForm({ initial = {}, onSave, onCancel }) {
+function ProductForm({ initial = {}, onSave, onCancel, saving = false }) {
   const [f, setF] = useState({
     name: '', sku: '', category: 'Staples', mrp: '', price: '', gst: '5', stock: '', unit: 'piece', image: '📦', hsn: '', logoUrl: '',
     ...initial,
@@ -95,13 +95,14 @@ function ProductForm({ initial = {}, onSave, onCancel }) {
         <div className="flex gap-3 px-6 pb-6">
           <button onClick={onCancel} className="flex-1 py-2.5 rounded-xl border border-gray-200 text-sm font-semibold text-gray-600 hover:bg-gray-50 transition">Cancel</button>
           <button
+            disabled={saving}
             onClick={() => {
               if (!f.name || !f.sku || !f.mrp || !f.price || f.stock === '') return;
               onSave(f);
             }}
-            className="flex-1 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-sm font-bold transition flex items-center justify-center gap-2"
+            className="flex-1 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-sm font-bold transition flex items-center justify-center gap-2 disabled:opacity-60"
           >
-            <Check size={15} /> {initial.id ? 'Save Changes' : 'Add Product'}
+            <Check size={15} /> {saving ? 'Saving…' : initial.id ? 'Save Changes' : 'Add Product'}
           </button>
         </div>
       </div>
@@ -110,12 +111,30 @@ function ProductForm({ initial = {}, onSave, onCancel }) {
 }
 
 export default function ProductsPage() {
-  const [products, setProducts] = useState(() => store.getProducts());
+  const [products, setProducts] = useState([]);
+  const [categories, setCategories] = useState([]);
   const [search, setSearch]     = useState('');
   const [modal, setModal]       = useState(null); // null | 'add' | product-obj
   const [deleted, setDeleted]   = useState(null);
+  const [loading, setLoading]   = useState(true);
+  const [saving, setSaving]     = useState(false);
+  const [error, setError]       = useState('');
 
-  const refresh = useCallback(() => setProducts(store.getProducts()), []);
+  const refresh = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const [rows, categoryRows] = await Promise.all([productsApi.list(), productsApi.categories()]);
+      setCategories(categoryRows);
+      setProducts(rows.map(toProductForm));
+    } catch (err) {
+      setError(err.response?.data?.error || 'Could not load products from the database. Please sign in again or retry.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { refresh(); }, [refresh]);
 
   const filtered = products.filter((p) =>
     p.name.toLowerCase().includes(search.toLowerCase()) ||
@@ -123,18 +142,32 @@ export default function ProductsPage() {
     p.category.toLowerCase().includes(search.toLowerCase())
   );
 
-  const handleSave = (data) => {
-    if (data.id) store.updateProduct(data.id, data);
-    else         store.addProduct(data);
-    refresh();
-    setModal(null);
+  const handleSave = async (data) => {
+    setSaving(true);
+    setError('');
+    try {
+      const payload = toProductPayload(data, categories);
+      if (data.id) await productsApi.update(data.id, payload);
+      else await productsApi.create(payload);
+      setModal(null);
+      await refresh();
+    } catch (err) {
+      setError(err.response?.data?.error || 'Could not save the product. Check the fields and try again.');
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const handleDelete = (id) => {
-    store.deleteProduct(id);
-    setDeleted(id);
-    refresh();
-    setTimeout(() => setDeleted(null), 2000);
+  const handleDelete = async (id) => {
+    setError('');
+    try {
+      await productsApi.remove(id);
+      setDeleted(id);
+      await refresh();
+      setTimeout(() => setDeleted(null), 2000);
+    } catch (err) {
+      setError(err.response?.data?.error || 'Could not delete the product.');
+    }
   };
 
   const fmt = (n) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(n);
@@ -145,11 +178,13 @@ export default function ProductsPage() {
         <ProductForm
           initial={modal === 'add' ? {} : modal}
           onSave={handleSave}
+          saving={saving}
           onCancel={() => setModal(null)}
         />
       )}
 
       <div className="max-w-screen-xl mx-auto px-6 py-6">
+        {error && <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
         {/* Header */}
         <div className="flex items-center justify-between mb-6">
           <div>
@@ -204,12 +239,13 @@ export default function ProductsPage() {
               </tr>
             </thead>
             <tbody>
-              {filtered.length === 0 && (
+              {!loading && filtered.length === 0 && (
                 <tr><td colSpan={9} className="text-center py-16 text-gray-400">
                   <Package size={32} className="mx-auto mb-2 opacity-30" />
                   <p>No products found</p>
                 </td></tr>
               )}
+              {loading && <tr><td colSpan={9} className="text-center py-16 text-gray-400">Loading products…</td></tr>}
               {filtered.map((p) => (
                 <tr key={p.id}
                   className={`border-b border-gray-50 hover:bg-gray-50 transition ${deleted === p.id ? 'opacity-0' : ''}`}

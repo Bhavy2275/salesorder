@@ -83,6 +83,8 @@ export async function listProducts(filters = {}) {
       name,
       sku_code,
       barcode,
+      hsn_code,
+      icon_emoji,
       description,
       images,
       pack_size,
@@ -207,7 +209,7 @@ export async function getProductById(productId, priceTier = 'retailer') {
   const { data, error } = await supabaseAdmin
     .from('products')
     .select(`
-      id, name, sku_code, barcode, description, images,
+      id, name, sku_code, barcode, hsn_code, icon_emoji, description, images,
       pack_size, unit, mrp,
       retailer_price, distributor_price, wholesale_price, vip_price,
       gst_percent, stock_qty, reserved_qty, low_stock_threshold, allow_backorder,

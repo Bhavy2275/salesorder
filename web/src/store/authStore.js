@@ -1,28 +1,25 @@
-/**
- * authStore.js — Demo auth with hardcoded users, localStorage session
- */
+import axios from 'axios';
 
-const DEMO_USERS = [
-  { id: 'u1', name: 'Admin',         email: 'admin',     passwordHash: 'YWRtaW4xMjM=',  role: 'admin',       avatar: '👑' },
-  { id: 'u2', name: 'Rahul Sharma',  email: 'rahul',     passwordHash: 'c2FsZXMxMjM=',  role: 'salesperson', avatar: '🧑‍💼' },
-  { id: 'u3', name: 'Priya Mehta',   email: 'priya',     passwordHash: 'c2FsZXMxMjM=',  role: 'salesperson', avatar: '👩‍💼' },
-  { id: 'u4', name: 'Warehouse Team',email: 'warehouse', passwordHash: 'd2gxMjM=',     role: 'warehouse',   avatar: '📦' },
-];
+const api = axios.create({ baseURL: '/api', timeout: 15000 });
 
 export const authStore = {
-  login(email, password) {
-    const user = DEMO_USERS.find(
-      (u) => u.email === email.toLowerCase().trim() && window.atob(u.passwordHash) === password
-    );
-    if (!user) return { success: false, error: 'Invalid username or password.' };
-    const session = { ...user };
-    delete session.passwordHash;
-    localStorage.setItem('so_session', JSON.stringify(session));
-    return { success: true, user: session };
+  async login(identifier, password) {
+    try {
+      const { data: response } = await api.post('/auth/login', { identifier, password, platform: 'web' });
+      const { accessToken, user } = response.data;
+      const session = { ...user, avatar: user.role === 'admin' ? '👑' : '📦' };
+      localStorage.setItem('ag_access_token', accessToken);
+      localStorage.setItem('so_session', JSON.stringify(session));
+      return { success: true, user: session };
+    } catch (error) {
+      return { success: false, error: error.response?.data?.error || 'Could not sign in. Check your connection and credentials.' };
+    }
   },
 
   logout() {
     localStorage.removeItem('so_session');
+    localStorage.removeItem('ag_access_token');
+    localStorage.removeItem('so_products');
   },
 
   getUser() {

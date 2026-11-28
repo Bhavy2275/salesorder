@@ -25,10 +25,18 @@ Run migrations **in sequence**. Each file depends on the previous ones.
 | `013_analytics_functions.sql` | Analytics functions and order overview metrics |
 | `013_order_overview_metrics.sql` | Warehouse order overview view and metrics |
 | `014_service_role_grants.sql` | Grants backend access to the service role and sets defaults for future tables |
+| `015_test_admin_and_product_hsn.sql` | Temporary test admin, product metadata, and UI categories |
 
 ---
 
 ## Running Migrations
+
+For the product database connection fix, apply `015_test_admin_and_product_hsn.sql` in the Supabase SQL Editor. It creates one temporary admin account:
+
+- Email: `test.admin@salesorder.in`
+- Password: `Password@123`
+
+Replace or remove this account before real business use.
 
 ### Using Supabase CLI (recommended)
 ```bash

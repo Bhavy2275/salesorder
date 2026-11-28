@@ -45,6 +45,8 @@ const productBaseSchema = z.object({
   brand_id: z.string().uuid().optional(),
   description: z.string().optional(),
   images: z.array(z.string().url()).optional().default([]),
+  hsn_code: z.string().max(30).optional(),
+  icon_emoji: z.string().max(10).default('📦'),
   pack_size: z.string().max(50).optional(),
   unit: z.string().max(30).default('piece'),
   mrp: z.coerce.number().positive(),

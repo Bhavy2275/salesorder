@@ -14,16 +14,10 @@ export default function LoginPage({ onLogin }) {
     e.preventDefault();
     setError('');
     setLoading(true);
-    await new Promise((r) => setTimeout(r, 500)); // simulate network
-    const result = authStore.login(form.email, form.password);
+    const result = await authStore.login(form.email, form.password);
     setLoading(false);
     if (result.success) onLogin(result.user);
     else setError(result.error);
-  };
-
-  const quickLogin = (email, password) => {
-    setForm({ email, password });
-    setError('');
   };
 
   return (
@@ -50,7 +44,7 @@ export default function LoginPage({ onLogin }) {
                 name="email"
                 value={form.email}
                 onChange={handle}
-                placeholder="e.g. admin"
+                placeholder="Email address or mobile number"
                 required
                 className="w-full px-4 py-3 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-violet-500 bg-gray-50 transition"
               />
@@ -93,34 +87,9 @@ export default function LoginPage({ onLogin }) {
             </button>
           </form>
 
-          {/* Demo credentials */}
-          <div className="mt-6 pt-6 border-t border-gray-100">
-            <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-3">
-              Demo Credentials — click to fill
-            </p>
-            <div className="space-y-2">
-              {[
-                { label: '👑 Admin',         email: 'admin',     pass: 'admin123',  desc: 'Manage products & view orders' },
-                { label: '🧑‍💼 Salesperson',  email: 'rahul',     pass: 'sales123',  desc: 'Place orders as Rahul Sharma' },
-                { label: '📦 Warehouse',     email: 'warehouse', pass: 'wh123',     desc: 'Update order fulfilment status' },
-              ].map((u) => (
-                <button
-                  key={u.email}
-                  type="button"
-                  onClick={() => quickLogin(u.email, u.pass)}
-                  className="w-full text-left flex items-start gap-3 bg-gray-50 hover:bg-violet-50 hover:border-violet-200 border border-gray-100 rounded-xl px-4 py-3 transition-colors group"
-                >
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-semibold text-gray-800 group-hover:text-violet-700">{u.label}</p>
-                    <p className="text-xs text-gray-400 mt-0.5">{u.desc}</p>
-                  </div>
-                  <code className="text-xs bg-white border border-gray-200 rounded-lg px-2 py-1 text-gray-500 shrink-0 mt-0.5">
-                    {u.email} / {u.pass}
-                  </code>
-                </button>
-              ))}
-            </div>
-          </div>
+          <p className="mt-6 pt-5 border-t border-gray-100 text-xs text-gray-400 text-center">
+            Sign in with the account provided by your business administrator.
+          </p>
         </div>
       </div>
     </div>
