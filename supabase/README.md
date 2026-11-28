@@ -19,6 +19,12 @@ Run migrations **in sequence**. Each file depends on the previous ones.
 | `007_row_level_security.sql` | RLS policies for all tables (Supabase RBAC) |
 | `008_views.sql` | Pre-computed views for dashboard and queue queries |
 | `009_seed_data.sql` | Dev/staging seed data (territories, users, products, clients) |
+| `010_stock_rpc_functions.sql` | Stock update functions |
+| `011_order_transaction_rpcs.sql` | Transactional order functions |
+| `012_warehouse_views_and_functions.sql` | Warehouse views and functions |
+| `013_analytics_functions.sql` | Analytics functions and order overview metrics |
+| `013_order_overview_metrics.sql` | Warehouse order overview view and metrics |
+| `014_service_role_grants.sql` | Grants backend access to the service role and sets defaults for future tables |
 
 ---
 

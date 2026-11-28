@@ -38,7 +38,14 @@ async function checkConnections() {
       logger.warn('   Fill SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY in server/.env');
       logger.warn(`   Error: ${err.message}`);
     } else {
-      logger.error('❌ Supabase: Connection failed —', err.message);
+      logger.error('❌ Supabase: Connection failed', {
+        name: err?.name,
+        message: err?.message,
+        code: err?.code,
+        details: err?.details,
+        hint: err?.hint,
+        status: err?.status,
+      });
       process.exit(1);
     }
   }
