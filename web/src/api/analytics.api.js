@@ -1,15 +1,7 @@
 /**
  * analytics.api.js — Dashboard analytics API client
  */
-import axios from 'axios';
-
-const api = axios.create({ baseURL: '/api', timeout: 15000 });
-
-api.interceptors.request.use((config) => {
-  const token = localStorage.getItem('ag_access_token');
-  if (token) config.headers.Authorization = `Bearer ${token}`;
-  return config;
-});
+import api from './client';
 
 export const analyticsApi = {
   getKPIs:         (days) => api.get('/dashboard/kpis',         { params: { days } }).then((r) => r.data.data?.[0] || r.data.data),

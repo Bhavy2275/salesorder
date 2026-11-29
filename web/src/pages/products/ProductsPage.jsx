@@ -12,16 +12,18 @@ function ProductForm({ initial = {}, onSave, onCancel, saving = false }) {
     name: '', sku: '', category: 'Staples', mrp: '', price: '', gst: '5', stock: '', unit: 'piece', image: '📦', hsn: '', logoUrl: '',
     ...initial,
   });
+  const [validationError, setValidationError] = useState('');
   const set = (k) => (e) => setF((p) => ({ ...p, [k]: e.target.value }));
 
   return (
-    <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg">
+    <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-2 sm:p-4">
+      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[calc(100dvh-1rem)] flex flex-col overflow-hidden">
         <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100">
           <h3 className="font-bold text-gray-900">{initial.id ? 'Edit Product' : 'Add New Product'}</h3>
           <button onClick={onCancel} className="text-gray-400 hover:text-gray-600"><X size={18} /></button>
         </div>
-        <div className="p-6 space-y-4">
+        {validationError && <div role="alert" className="mx-4 mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 sm:mx-6">{validationError}</div>}
+        <div className="p-4 sm:p-6 space-y-4 overflow-y-auto overscroll-contain">
           {/* Emoji picker */}
           <div>
             <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Icon</label>
@@ -35,8 +37,8 @@ function ProductForm({ initial = {}, onSave, onCancel, saving = false }) {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div className="col-span-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="sm:col-span-2">
               <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">Product Name *</label>
               <input value={f.name} onChange={set('name')} placeholder="e.g. Amul Butter 500g"
                 className="w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-violet-500 bg-gray-50" />
@@ -92,12 +94,20 @@ function ProductForm({ initial = {}, onSave, onCancel, saving = false }) {
             </div>
           </div>
         </div>
-        <div className="flex gap-3 px-6 pb-6">
+        <div className="flex gap-3 px-4 pb-4 sm:px-6 sm:pb-6 pt-2">
           <button onClick={onCancel} className="flex-1 py-2.5 rounded-xl border border-gray-200 text-sm font-semibold text-gray-600 hover:bg-gray-50 transition">Cancel</button>
           <button
             disabled={saving}
             onClick={() => {
-              if (!f.name || !f.sku || !f.mrp || !f.price || f.stock === '') return;
+              if (!f.name.trim() || !f.sku.trim() || f.mrp === '' || f.price === '' || f.stock === '') {
+                setValidationError('Enter product name, SKU, MRP, selling price, and opening stock.');
+                return;
+              }
+              if (Number(f.mrp) < 0 || Number(f.price) < 0 || Number(f.stock) < 0 || Number(f.price) > Number(f.mrp)) {
+                setValidationError('Enter valid non-negative amounts, and keep selling price at or below MRP.');
+                return;
+              }
+              setValidationError('');
               onSave(f);
             }}
             className="flex-1 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-sm font-bold transition flex items-center justify-center gap-2 disabled:opacity-60"
@@ -203,15 +213,15 @@ export default function ProductsPage() {
         </div>
 
         {/* Stats strip */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 mb-6">
+        <div className="grid grid-cols-3 gap-2 sm:gap-4 mb-6">
           {[
             { label: 'Total SKUs',    value: products.length,                                color: 'bg-violet-50 text-violet-700' },
             { label: 'Low Stock (<20)', value: products.filter((p) => p.stock < 20).length,  color: 'bg-amber-50 text-amber-700' },
             { label: 'Out of Stock',  value: products.filter((p) => p.stock === 0).length,   color: 'bg-red-50 text-red-700' },
           ].map((s) => (
-            <div key={s.label} className={`rounded-2xl p-4 ${s.color} border border-white`}>
-              <p className="text-3xl font-black">{s.value}</p>
-              <p className="text-sm font-semibold mt-1 opacity-80">{s.label}</p>
+            <div key={s.label} className={`rounded-2xl p-3 sm:p-4 ${s.color} border border-white`}>
+              <p className="text-2xl sm:text-3xl font-black">{s.value}</p>
+              <p className="text-[11px] sm:text-sm font-semibold mt-1 opacity-80">{s.label}</p>
             </div>
           ))}
         </div>
@@ -228,7 +238,35 @@ export default function ProductsPage() {
         </div>
 
         {/* Table */}
-        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+        <div className="sm:hidden space-y-3">
+          {loading && <div className="bg-white rounded-2xl p-8 text-center text-gray-400">Loading products…</div>}
+          {!loading && filtered.length === 0 && <div className="bg-white rounded-2xl p-8 text-center text-gray-400">No products found</div>}
+          {filtered.map((p) => (
+            <article key={p.id} className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4">
+              <div className="flex items-start gap-3">
+                {p.logoUrl ? <img src={p.logoUrl} alt="" className="w-10 h-10 rounded-lg object-contain" /> : <span className="text-3xl">{p.image}</span>}
+                <div className="min-w-0 flex-1">
+                  <h2 className="font-semibold text-gray-900 break-words">{p.name}</h2>
+                  <p className="text-xs text-gray-500 font-mono mt-1">{p.sku}</p>
+                </div>
+                <span className={`shrink-0 font-bold ${p.stock === 0 ? 'text-red-600' : p.stock < 20 ? 'text-amber-600' : 'text-green-600'}`}>{p.stock} <span className="text-xs font-normal text-gray-400">{p.unit}</span></span>
+              </div>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-3 text-sm">
+                <span className="bg-violet-50 text-violet-700 text-xs font-semibold px-2.5 py-1 rounded-full">{p.category}</span>
+                <span className="font-bold text-gray-900">{fmt(p.price)}</span>
+                <span className="text-gray-400 line-through text-xs">{fmt(p.mrp)}</span>
+                <span className="text-gray-500 text-xs">GST {p.gst}%</span>
+                {p.hsn && <span className="text-gray-500 text-xs">HSN {p.hsn}</span>}
+              </div>
+              <div className="flex justify-end gap-1 mt-2 border-t border-gray-100 pt-2">
+                <button onClick={() => setModal(p)} aria-label={`Edit ${p.name}`} className="p-2 text-gray-400 hover:text-violet-600 rounded-lg"><Pencil size={16} /></button>
+                <button onClick={() => handleDelete(p.id)} aria-label={`Delete ${p.name}`} className="p-2 text-gray-400 hover:text-red-500 rounded-lg"><Trash2 size={16} /></button>
+              </div>
+            </article>
+          ))}
+        </div>
+
+        <div className="hidden sm:block bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
           <div className="overflow-x-auto">
           <table className="w-full min-w-[900px] text-sm">
             <thead>

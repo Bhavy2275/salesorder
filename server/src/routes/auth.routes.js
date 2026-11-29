@@ -87,6 +87,36 @@ function clearRefreshCookie(res) {
   res.clearCookie('refreshToken', { path: '/api/auth' });
 }
 
+const useDatabaseSessions = env.REDIS_OPTIONAL === 'true';
+
+async function getRefreshHash(userId, family) {
+  if (!useDatabaseSessions) return redis.get(RedisKeys.refreshToken(userId, family));
+  const { data, error } = await supabaseAdmin.from('users').select('refresh_token_hash').eq('id', userId).single();
+  if (error) throw error;
+  return data?.refresh_token_hash || null;
+}
+
+async function storeRefreshHash(userId, family, hash, previousHash) {
+  if (!useDatabaseSessions) {
+    if (previousHash) await redis.del(RedisKeys.refreshToken(userId, family));
+    await redis.setex(RedisKeys.refreshToken(userId, family), env.JWT_REFRESH_EXPIRES_SECONDS, hash);
+    return true;
+  }
+  let query = supabaseAdmin.from('users').update({ refresh_token_hash: hash }).eq('id', userId);
+  if (previousHash) query = query.eq('refresh_token_hash', previousHash);
+  const { data, error } = await query.select('id').maybeSingle();
+  if (error) throw error;
+  return Boolean(data);
+}
+
+async function deleteRefreshHash(userId, family, expectedHash) {
+  if (!useDatabaseSessions) return redis.del(RedisKeys.refreshToken(userId, family));
+  let query = supabaseAdmin.from('users').update({ refresh_token_hash: null }).eq('id', userId);
+  if (expectedHash) query = query.eq('refresh_token_hash', expectedHash);
+  const { error } = await query;
+  if (error) throw error;
+}
+
 // ─── Helper: look up user by mobile or email ──────────────────────────────────
 async function findUserByIdentifier(identifier) {
   // Determine if identifier is mobile (numeric) or email
@@ -202,11 +232,7 @@ router.post('/login', loginLimiter, async (req, res, next) => {
     // Value: bcrypt hash of the refresh token
     // TTL: 7 days (matches JWT expiry)
     const refreshTokenHash = await hashToken(refreshToken);
-    await redis.setex(
-      RedisKeys.refreshToken(user.id, family),
-      env.JWT_REFRESH_EXPIRES_SECONDS,
-      refreshTokenHash
-    );
+    await storeRefreshHash(user.id, family, refreshTokenHash);
 
     // ── 8. Update last_login_at in DB ─────────────────────────────────────────
     await supabaseAdmin
@@ -273,7 +299,7 @@ router.post('/refresh', loginLimiter, async (req, res, next) => {
     const { sub: userId, family } = decoded;
 
     // ── 2. Look up stored token hash in Redis ─────────────────────────────────
-    const storedHash = await redis.get(RedisKeys.refreshToken(userId, family));
+    const storedHash = await getRefreshHash(userId, family);
 
     if (!storedHash) {
       // Token family not found — either expired or already rotated
@@ -289,7 +315,7 @@ router.post('/refresh', loginLimiter, async (req, res, next) => {
     const tokenValid = await verifyToken(incomingToken, storedHash);
     if (!tokenValid) {
       // Hash mismatch — possible tampered token
-      await redis.del(RedisKeys.refreshToken(userId, family));
+      await deleteRefreshHash(userId, family);
       clearRefreshCookie(res);
       return send401(res, { error: 'Invalid session. Please log in again.' });
     }
@@ -303,26 +329,24 @@ router.post('/refresh', loginLimiter, async (req, res, next) => {
       .single();
 
     if (error || !user || !user.is_active) {
-      await redis.del(RedisKeys.refreshToken(userId, family));
+      await deleteRefreshHash(userId, family, storedHash);
       clearRefreshCookie(res);
       return send401(res, { error: 'User account not found or deactivated.' });
     }
 
     // ── 5. Rotate tokens — CRITICAL: delete old, issue new ───────────────────
     // Delete the old refresh token from Redis BEFORE issuing a new one
-    await redis.del(RedisKeys.refreshToken(userId, family));
-
     const { token: newAccessToken, expiresAt: newAccessExpiresAt } = generateAccessToken(user);
     // Keep the same family — rotating within the same session
     const { token: newRefreshToken, family: newFamily, expiresAt: newRefreshExpiresAt } = generateRefreshToken(userId, family);
 
     // Store new refresh token hash
     const newRefreshHash = await hashToken(newRefreshToken);
-    await redis.setex(
-      RedisKeys.refreshToken(userId, newFamily),
-      env.JWT_REFRESH_EXPIRES_SECONDS,
-      newRefreshHash
-    );
+    const rotated = await storeRefreshHash(userId, newFamily, newRefreshHash, storedHash);
+    if (!rotated) {
+      clearRefreshCookie(res);
+      return send401(res, { error: 'Session already refreshed. Please retry.' });
+    }
 
     // ── 6. Set new cookie and respond ─────────────────────────────────────────
     setRefreshCookie(res, newRefreshToken, newRefreshExpiresAt);
@@ -364,7 +388,7 @@ router.post('/logout', authenticate, async (req, res, next) => {
     if (refreshToken) {
       try {
         const decoded = verifyRefreshToken(refreshToken);
-        await redis.del(RedisKeys.refreshToken(userId, decoded.family));
+        await deleteRefreshHash(userId, decoded.family);
       } catch {
         // Token might be expired — still clear the cookie
       }
@@ -507,6 +531,9 @@ router.patch('/me/password', authenticate, async (req, res, next) => {
 // ═══════════════════════════════════════════════
 async function invalidateAllUserSessions(userId) {
   try {
+    if (useDatabaseSessions) {
+      await deleteRefreshHash(userId);
+    }
     // Use SCAN to find all rt:{userId}:* keys (avoids KEYS in production)
     const pattern = `rt:${userId}:*`;
     let cursor = '0';

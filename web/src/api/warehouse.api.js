@@ -2,20 +2,7 @@
  * warehouse.api.js — Warehouse API client (Web Admin)
  */
 
-import axios from 'axios';
-
-const api = axios.create({
-  baseURL: '/api',
-  timeout: 15000,
-  headers: { 'Content-Type': 'application/json' },
-});
-
-// Attach stored access token
-api.interceptors.request.use((config) => {
-  const token = localStorage.getItem('ag_access_token');
-  if (token) config.headers.Authorization = `Bearer ${token}`;
-  return config;
-});
+import api from './client';
 
 export const warehouseApi = {
   getStats: () =>

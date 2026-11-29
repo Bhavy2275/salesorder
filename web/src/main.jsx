@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import ReactDOM from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter, Routes, Route, NavLink, Navigate } from 'react-router-dom';
@@ -115,6 +115,15 @@ function AppShell({ user, onLogout }) {
 
 function App() {
   const [user, setUser] = useState(() => authStore.getUser());
+
+  useEffect(() => {
+    const expireSession = () => {
+      authStore.logout();
+      setUser(null);
+    };
+    window.addEventListener('so:session-expired', expireSession);
+    return () => window.removeEventListener('so:session-expired', expireSession);
+  }, []);
 
   const handleLogin  = (u) => setUser(u);
   const handleLogout = () => { authStore.logout(); setUser(null); };
