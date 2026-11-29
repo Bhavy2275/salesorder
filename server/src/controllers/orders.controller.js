@@ -19,7 +19,7 @@ import { generatePDFInBackground } from './pdf.controller.js';
 // ─── CREATE ORDER ─────────────────────────────────────────────────────────────
 
 /**
- * Create a new order in 'draft' status and reserve stock.
+ * Create a new order in 'placed' status and reserve stock.
  * Called when salesperson taps "Proceed" on Step 1 of checkout.
  *
  * @param {object} payload - Validated order data
@@ -164,7 +164,7 @@ export async function createOrder(payload, salespersonId) {
     throw orderError;
   }
 
-  logger.info(`Order ${order.order_number} created for client ${client.business_name}`);
+  logger.info(`Order ${order.order_number} placed for client ${client.business_name}`);
   generatePDFInBackground(order.id);
   return order;
 }
