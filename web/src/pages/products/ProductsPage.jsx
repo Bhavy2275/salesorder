@@ -14,6 +14,10 @@ function ProductForm({ initial = {}, onSave, onCancel, saving = false }) {
   });
   const [validationError, setValidationError] = useState('');
   const set = (k) => (e) => setF((p) => ({ ...p, [k]: e.target.value }));
+  const setMoney = (k) => (e) => {
+    const value = e.target.value;
+    if (/^\d*\.?\d{0,2}$/.test(value)) setF((p) => ({ ...p, [k]: value }));
+  };
 
   return (
     <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-2 sm:p-4">
@@ -65,12 +69,12 @@ function ProductForm({ initial = {}, onSave, onCancel, saving = false }) {
             </div>
             <div>
               <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">MRP (₹) *</label>
-              <input type="number" value={f.mrp} onChange={set('mrp')} placeholder="0"
+              <input type="number" min="0" step="0.01" inputMode="decimal" value={f.mrp} onChange={setMoney('mrp')} placeholder="0.00"
                 className="w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-violet-500 bg-gray-50" />
             </div>
             <div>
               <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">Selling Price (₹) *</label>
-              <input type="number" value={f.price} onChange={set('price')} placeholder="0"
+              <input type="number" min="0" step="0.01" inputMode="decimal" value={f.price} onChange={setMoney('price')} placeholder="0.00"
                 className="w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-violet-500 bg-gray-50" />
             </div>
             <div>
@@ -185,7 +189,7 @@ export default function ProductsPage() {
     }
   };
 
-  const fmt = (n) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(n);
+  const fmt = (n) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(n);
 
   return (
     <div className="min-h-screen bg-gray-50">

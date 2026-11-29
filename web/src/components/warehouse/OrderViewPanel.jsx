@@ -1,7 +1,7 @@
 import { useOrderFulfilmentDetail } from '../../hooks/useWarehouseQueue';
 import { X } from 'lucide-react';
 
-const money = (value) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(value || 0);
+const money = (value) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(value || 0);
 
 export default function OrderViewPanel({ orderId, onClose }) {
   const { data: order, isLoading, isError } = useOrderFulfilmentDetail(orderId);

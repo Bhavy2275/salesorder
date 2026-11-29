@@ -5,7 +5,7 @@ import { Search, Plus, Minus, ShoppingCart, Trash2, CheckCircle, X, Download, Pr
 import { downloadReceiptPdf, printReceipt } from '../../utils/receipt';
 
 const fmt = (n) =>
-  new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(n);
+  new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(n);
 
 function SuccessModal({ order, onClose }) {
   return (

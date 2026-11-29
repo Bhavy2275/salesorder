@@ -4,7 +4,7 @@
 import { TrendingUp, TrendingDown, ShoppingCart, Users, Package, IndianRupee, Star } from 'lucide-react';
 import clsx from 'clsx';
 
-const INR = (n) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(n || 0);
+const INR = (n) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(n || 0);
 const NUM = (n) => new Intl.NumberFormat('en-IN').format(n || 0);
 
 function KPICard({ label, value, icon: Icon, color, trend, trendLabel, loading }) {

@@ -25,7 +25,7 @@ function StatCard({ label, value, icon: Icon, color, sub, loading }) {
 
 export default function StatCards({ stats, loading }) {
   const formatINR = (n) =>
-    new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(n || 0);
+    new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(n || 0);
 
   return (
     <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">

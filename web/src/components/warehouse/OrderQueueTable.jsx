@@ -10,7 +10,7 @@ import OrderViewPanel from './OrderViewPanel';
 
 
 const formatINR = (n) =>
-  new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(n || 0);
+  new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(n || 0);
 
 export default function OrderQueueTable({ onSelectOrder, selectedOrderId }) {
   const [search, setSearch] = useState('');

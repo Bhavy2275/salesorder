@@ -39,7 +39,7 @@ export default function FulfilmentPanel({ orderId, onClose }) {
     setChecked((prev) => ({ ...prev, [id]: !prev[id] }));
 
   const formatINR = (n) =>
-    new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(n || 0);
+    new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(n || 0);
 
   return (
     <div className="flex flex-col h-full bg-white">
