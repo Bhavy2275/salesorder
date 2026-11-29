@@ -14,6 +14,7 @@ import { z } from 'zod';
 import { authenticate } from '../middleware/authenticate.js';
 import { authorize, can } from '../middleware/rbac.js';
 import { otpLimiter } from '../middleware/rateLimiter.js';
+import { supabaseAdmin } from '../config/db.js';
 import {
   createOrder,
   sendOrderOTP,

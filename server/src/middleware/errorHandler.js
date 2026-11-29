@@ -33,7 +33,7 @@ export function errorHandler(err, req, res, next) {
     method: req.method,
     url: req.originalUrl,
     userId: req.user?.id,
-    body: req.body,
+    bodyFields: req.body && typeof req.body === 'object' ? Object.keys(req.body).slice(0, 30) : [],
   });
 
   // ── Handle known error types ──────────────────────────────────────────────
