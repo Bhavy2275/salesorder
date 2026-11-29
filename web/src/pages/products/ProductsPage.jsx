@@ -143,6 +143,11 @@ export default function ProductsPage() {
   );
 
   const handleSave = async (data) => {
+    if (Number(data.price) > Number(data.mrp)) {
+      setError('Selling price cannot exceed MRP.');
+      return;
+    }
+
     setSaving(true);
     setError('');
     try {

@@ -88,6 +88,12 @@ const listQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).optional(),
 });
 
+function validationMessage(error) {
+  return error.issues
+    .map(({ path, message }) => `${path.length ? `${path.join('.')}: ` : ''}${message}`)
+    .join('; ') || 'Invalid request data.';
+}
+
 // ═══════════════════════════════════════════════
 // GET /api/products
 // ═══════════════════════════════════════════════
@@ -95,7 +101,7 @@ router.get('/', async (req, res, next) => {
   try {
     const parsed = listQuerySchema.safeParse(req.query);
     if (!parsed.success) {
-      return send400(res, { error: parsed.error.flatten().fieldErrors });
+      return send400(res, validationMessage(parsed.error));
     }
 
     // Use caller's assigned price tier as default (salesperson sees their tier)
@@ -149,7 +155,7 @@ router.post('/', can('manage_products'), async (req, res, next) => {
   try {
     const parsed = createProductSchema.safeParse(req.body);
     if (!parsed.success) {
-      return send400(res, { error: parsed.error.flatten().fieldErrors });
+      return send400(res, validationMessage(parsed.error));
     }
 
     const product = await createProduct(parsed.data, req.user.id);
@@ -171,7 +177,7 @@ router.patch('/:id', can('manage_products'), async (req, res, next) => {
   try {
     const parsed = updateProductSchema.safeParse(req.body);
     if (!parsed.success) {
-      return send400(res, { error: parsed.error.flatten().fieldErrors });
+      return send400(res, validationMessage(parsed.error));
     }
 
     const product = await updateProduct(req.params.id, parsed.data, req.user.id);
@@ -208,7 +214,7 @@ router.patch('/:id/stock', authorize('warehouse', 'admin'), async (req, res, nex
   try {
     const parsed = stockAdjustSchema.safeParse(req.body);
     if (!parsed.success) {
-      return send400(res, { error: parsed.error.flatten().fieldErrors });
+      return send400(res, validationMessage(parsed.error));
     }
 
     const { delta, reason } = parsed.data;
