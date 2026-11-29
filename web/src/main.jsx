@@ -30,6 +30,11 @@ const NAV = {
     { to: '/orders',    label: 'Orders',    icon: ClipboardList },
     { to: '/warehouse', label: 'Warehouse', icon: Warehouse },
   ],
+  manager: [
+    { to: '/',          label: 'Dashboard', icon: BarChart2 },
+    { to: '/new-order', label: 'New Order', icon: ShoppingCart },
+    { to: '/orders',    label: 'Team Orders', icon: ClipboardList },
+  ],
   salesperson: [
     { to: '/new-order', label: 'New Order', icon: ShoppingCart },
     { to: '/orders',    label: 'My Orders', icon: ClipboardList },
@@ -49,9 +54,9 @@ function AppShell({ user, onLogout }) {
   return (
     <div className="flex flex-col min-h-screen">
       {/* Top nav */}
-      <nav className="bg-white border-b border-gray-100 sticky top-0 z-50 px-4 flex items-center h-12">
+      <nav className="bg-white border-b border-gray-100 sticky top-0 z-50 px-3 py-2 flex flex-wrap items-center gap-y-1 sm:px-4 sm:h-12 sm:flex-nowrap sm:py-0">
         {/* Brand */}
-        <div className="flex items-center gap-2 mr-6">
+        <div className="flex items-center gap-2 mr-auto sm:mr-6">
           <div className="w-7 h-7 bg-violet-600 rounded-lg flex items-center justify-center">
             <ShoppingBag size={14} className="text-white" />
           </div>
@@ -59,7 +64,7 @@ function AppShell({ user, onLogout }) {
         </div>
 
         {/* Links */}
-        <div className="flex items-center gap-1 flex-1">
+        <div className="order-3 flex w-full min-w-0 flex-1 items-center gap-1 overflow-x-auto whitespace-nowrap sm:order-none sm:w-auto">
           {nav.map(({ to, label, icon: Icon }) => (
             <NavLink
               key={to}
@@ -77,7 +82,7 @@ function AppShell({ user, onLogout }) {
         </div>
 
         {/* User + logout */}
-        <div className="flex items-center gap-3 ml-auto">
+        <div className="flex shrink-0 items-center gap-2 ml-auto sm:gap-3">
           <div className="text-right hidden sm:block">
             <p className="text-xs font-bold text-gray-800 leading-none">{user.name}</p>
             <p className="text-[10px] text-gray-400 capitalize mt-0.5">{user.role}</p>
@@ -86,9 +91,9 @@ function AppShell({ user, onLogout }) {
           <button
             onClick={onLogout}
             title="Sign out"
-            className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-semibold text-gray-500 hover:bg-red-50 hover:text-red-600 rounded-lg transition"
+            className="flex items-center gap-1.5 px-2 py-1.5 text-sm font-semibold text-gray-500 hover:bg-red-50 hover:text-red-600 rounded-lg transition sm:px-3"
           >
-            <LogOut size={14} /> Sign out
+            <LogOut size={14} /> <span className="hidden sm:inline">Sign out</span>
           </button>
         </div>
       </nav>
@@ -96,10 +101,10 @@ function AppShell({ user, onLogout }) {
       {/* Pages */}
       <div className="flex-1">
         <Routes>
-          <Route path="/"          element={user.role === 'admin'     ? <SalesDashboard />              : <Navigate to={defaultPath} replace />} />
+          <Route path="/"          element={['admin', 'manager'].includes(user.role) ? <SalesDashboard /> : <Navigate to={defaultPath} replace />} />
           <Route path="/products"  element={user.role === 'admin'     ? <ProductsPage />                : <Navigate to={defaultPath} replace />} />
           <Route path="/warehouse" element={['admin','warehouse'].includes(user.role) ? <WarehouseDashboard /> : <Navigate to={defaultPath} replace />} />
-          <Route path="/new-order" element={['admin','salesperson'].includes(user.role) ? <NewOrderPage user={user} /> : <Navigate to={defaultPath} replace />} />
+          <Route path="/new-order" element={['admin','manager','salesperson'].includes(user.role) ? <NewOrderPage user={user} /> : <Navigate to={defaultPath} replace />} />
           <Route path="/orders"    element={<OrdersPage user={user} />} />
           <Route path="*"          element={<Navigate to={defaultPath} replace />} />
         </Routes>

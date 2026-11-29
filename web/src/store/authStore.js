@@ -1,6 +1,8 @@
 import axios from 'axios';
 
-const api = axios.create({ baseURL: '/api', timeout: 15000 });
+// Render's free instance can take longer to wake up after inactivity; keep
+// mobile logins from timing out while the API starts.
+const api = axios.create({ baseURL: '/api', timeout: 60000 });
 
 export const authStore = {
   async login(identifier, password) {

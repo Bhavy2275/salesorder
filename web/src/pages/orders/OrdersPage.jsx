@@ -103,10 +103,14 @@ export default function OrdersPage({ user }) {
         />
       )}
 
-      <div className="max-w-screen-xl mx-auto px-6 py-6">
+      <div className="max-w-screen-xl mx-auto px-4 py-5 sm:px-6 sm:py-6">
         <div className="mb-6">
           <h1 className="text-2xl font-black text-gray-900">
-            {user?.role === 'warehouse' || user?.role === 'admin' ? 'Order Details' : 'My Orders'}
+            {user?.role === 'warehouse' || user?.role === 'admin'
+              ? 'Order Queue'
+              : user?.role === 'manager'
+                ? 'Team Orders'
+                : 'My Orders'}
           </h1>
           <p className="text-sm text-gray-400 mt-1">{orders.length} total orders</p>
         </div>

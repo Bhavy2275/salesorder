@@ -51,7 +51,7 @@ export default function SalesDashboard() {
     <div className="min-h-screen bg-gray-50">
       {/* ── Header ── */}
       <header className="bg-white border-b border-gray-100 sticky top-0 z-30">
-        <div className="max-w-screen-2xl mx-auto px-6 py-4 flex items-center justify-between">
+        <div className="max-w-screen-2xl mx-auto px-4 py-3 flex flex-col gap-3 sm:px-6 sm:py-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 bg-violet-600 rounded-xl flex items-center justify-center">
               <BarChart2 size={18} className="text-white" />
@@ -62,15 +62,15 @@ export default function SalesDashboard() {
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex w-full items-center gap-2 sm:w-auto sm:gap-3">
             {/* Period selector */}
-            <div className="flex bg-gray-100 rounded-xl p-1 gap-1">
+            <div className="flex flex-1 bg-gray-100 rounded-xl p-1 gap-1 sm:flex-none">
               {PERIOD_OPTIONS.map((opt) => (
                 <button
                   key={opt.value}
                   onClick={() => setDays(opt.value)}
                   className={clsx(
-                    'px-4 py-1.5 text-sm font-semibold rounded-lg transition-all',
+                    'flex-1 px-3 py-1.5 text-sm font-semibold rounded-lg transition-all sm:flex-none sm:px-4',
                     days === opt.value
                       ? 'bg-white text-violet-700 shadow-sm'
                       : 'text-gray-500 hover:text-gray-700'
@@ -93,7 +93,7 @@ export default function SalesDashboard() {
         </div>
       </header>
 
-      <main className="max-w-screen-2xl mx-auto px-6 py-6 space-y-5">
+      <main className="max-w-screen-2xl mx-auto px-4 py-5 space-y-5 sm:px-6 sm:py-6">
         {/* ── KPIs ── */}
         <KPICards kpis={kpis} loading={kpiLoading} />
 

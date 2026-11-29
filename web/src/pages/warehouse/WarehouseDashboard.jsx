@@ -30,7 +30,7 @@ export default function WarehouseDashboard() {
   return (
     <div className="min-h-screen bg-gray-50 flex flex-col">
       {/* ── Top navbar ── */}
-      <header className="bg-white border-b border-gray-100 px-6 py-4 flex items-center justify-between sticky top-0 z-30">
+      <header className="bg-white border-b border-gray-100 px-4 py-3 flex items-center justify-between sticky top-0 z-30 sm:px-6 sm:py-4">
         <div className="flex items-center gap-3">
           <div className="w-9 h-9 bg-violet-600 rounded-xl flex items-center justify-center">
             <Warehouse size={18} className="text-white" />
@@ -49,7 +49,7 @@ export default function WarehouseDashboard() {
         </div>
       </header>
 
-      <main className="flex-1 flex flex-col gap-5 p-6 max-w-screen-2xl mx-auto w-full">
+      <main className="flex-1 flex flex-col gap-5 p-4 max-w-screen-2xl mx-auto w-full sm:p-6">
         {/* ── KPI Cards ── */}
         <section>
           <div className="flex items-center justify-between mb-3">

@@ -188,22 +188,22 @@ export default function ProductsPage() {
         />
       )}
 
-      <div className="max-w-screen-xl mx-auto px-6 py-6">
+      <div className="max-w-screen-xl mx-auto px-4 py-5 sm:px-6 sm:py-6">
         {error && <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
         {/* Header */}
-        <div className="flex items-center justify-between mb-6">
+        <div className="flex flex-col items-start gap-4 mb-6 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h1 className="text-2xl font-black text-gray-900">Product Inventory</h1>
             <p className="text-sm text-gray-400 mt-1">{products.length} products · Manage stock and pricing</p>
           </div>
           <button onClick={() => setModal('add')}
-            className="flex items-center gap-2 bg-violet-600 hover:bg-violet-700 text-white font-bold px-5 py-2.5 rounded-xl transition shadow-sm">
+            className="flex w-full items-center justify-center gap-2 bg-violet-600 hover:bg-violet-700 text-white font-bold px-5 py-2.5 rounded-xl transition shadow-sm sm:w-auto">
             <Plus size={16} /> Add Product
           </button>
         </div>
 
         {/* Stats strip */}
-        <div className="grid grid-cols-3 gap-4 mb-6">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 mb-6">
           {[
             { label: 'Total SKUs',    value: products.length,                                color: 'bg-violet-50 text-violet-700' },
             { label: 'Low Stock (<20)', value: products.filter((p) => p.stock < 20).length,  color: 'bg-amber-50 text-amber-700' },
@@ -223,13 +223,14 @@ export default function ProductsPage() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search by name, SKU, or category…"
-            className="w-full pl-10 pr-4 py-2.5 border border-gray-200 rounded-xl text-sm bg-white focus:outline-none focus:ring-2 focus:ring-violet-500"
+            className="w-full pl-10 pr-4 py-2.5 border border-gray-200 rounded-xl text-base sm:text-sm bg-white focus:outline-none focus:ring-2 focus:ring-violet-500"
           />
         </div>
 
         {/* Table */}
         <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
-          <table className="w-full text-sm">
+          <div className="overflow-x-auto">
+          <table className="w-full min-w-[900px] text-sm">
             <thead>
               <tr className="bg-gray-50 border-b border-gray-100">
                 <th className="px-5 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wide">Product</th>
@@ -292,6 +293,7 @@ export default function ProductsPage() {
               ))}
             </tbody>
           </table>
+          </div>
         </div>
       </div>
     </div>

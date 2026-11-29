@@ -132,7 +132,7 @@ export default function NewOrderPage({ user }) {
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <div className="max-w-screen-xl mx-auto px-6 py-6">
+      <div className="max-w-screen-xl mx-auto px-4 py-5 sm:px-6 sm:py-6">
         <div className="mb-6">
           <h1 className="text-2xl font-black text-gray-900">Place New Order</h1>
           <p className="text-sm text-gray-400 mt-1">Hi {user.name} — select products and submit order</p>

@@ -46,7 +46,12 @@ export default function LoginPage({ onLogin }) {
                 onChange={handle}
                 placeholder="Email address or mobile number"
                 required
-                className="w-full px-4 py-3 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-violet-500 bg-gray-50 transition"
+                autoComplete="username"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                enterKeyHint="next"
+                className="w-full px-4 py-3 border border-gray-200 rounded-xl text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-violet-500 bg-gray-50 transition"
               />
             </div>
 
@@ -60,7 +65,10 @@ export default function LoginPage({ onLogin }) {
                   onChange={handle}
                   placeholder="Enter password"
                   required
-                  className="w-full px-4 py-3 pr-11 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-violet-500 bg-gray-50 transition"
+                  autoComplete="current-password"
+                  autoCapitalize="none"
+                  enterKeyHint="go"
+                  className="w-full px-4 py-3 pr-11 border border-gray-200 rounded-xl text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-violet-500 bg-gray-50 transition"
                 />
                 <button
                   type="button"
