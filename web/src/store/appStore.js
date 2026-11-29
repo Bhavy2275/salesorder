@@ -76,6 +76,12 @@ export const store = {
     return load('so_orders', SEED_ORDERS);
   },
 
+  deleteOrder(orderId) {
+    const orders = this.getOrders().filter((order) => order.id !== orderId);
+    save('so_orders', orders);
+    return orders;
+  },
+
   placeOrder({ salesperson, client, items, notes, paymentTerms }) {
     const orders = this.getOrders();
     const orderNumber = 1000 + orders.length + 1;

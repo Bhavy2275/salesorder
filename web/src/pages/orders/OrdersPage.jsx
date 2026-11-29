@@ -1,13 +1,13 @@
 import React, { useState } from 'react';
 import { store } from '../../store/appStore';
 import { format } from 'date-fns';
-import { ClipboardList, ChevronRight, Download, Printer } from 'lucide-react';
+import { ClipboardList, ChevronRight, Download, Printer, Trash2 } from 'lucide-react';
 import { downloadReceiptPdf, printReceipt } from '../../utils/receipt';
 
 const fmt = (n) =>
   new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(n);
 
-function OrderDetail({ order, onClose }) {
+function OrderDetail({ order, onClose, onDelete, canDelete }) {
   return (
     <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-end">
       <div className="h-full w-full max-w-md bg-white shadow-2xl flex flex-col overflow-hidden">
@@ -68,6 +68,7 @@ function OrderDetail({ order, onClose }) {
         </div>
 
         <div className="px-6 py-4 border-t border-gray-100 space-y-2">
+          {canDelete && <button onClick={() => onDelete(order)} className="w-full flex items-center justify-center gap-2 border border-red-200 text-red-600 hover:bg-red-50 text-sm font-bold py-2.5 rounded-xl transition"><Trash2 size={15} /> Delete Order</button>}
           <div className="grid grid-cols-2 gap-2">
             <button onClick={() => printReceipt(order)}
               className="flex items-center justify-center gap-2 bg-violet-600 hover:bg-violet-700 text-white text-sm font-bold py-3 rounded-xl transition">
@@ -89,6 +90,16 @@ export default function OrdersPage({ user }) {
   const [selected, setSelected] = useState(null);
   const [search, setSearch]     = useState('');
 
+  const canDeleteOrder = (order) => user?.role === 'admin' || user?.role === 'manager' ||
+    (user?.role === 'salesperson' && String(order.salesperson?.id) === String(user.id));
+
+  const handleDelete = (order) => {
+    if (!window.confirm(`Delete order #${order.order_number}? This removes it from this browser's saved orders.`)) return;
+    const remainingOrders = store.deleteOrder(order.id);
+    setOrders(remainingOrders);
+    setSelected(null);
+  };
+
   const query = search.trim().toLowerCase();
   const visible = orders.filter((o) => !query || [o.order_number, o.client?.name, o.client?.gstin, o.items?.map((item) => item.name).join(' ')].some((value) => String(value || '').toLowerCase().includes(query)));
 
@@ -100,6 +111,8 @@ export default function OrdersPage({ user }) {
         <OrderDetail
           order={selectedOrder}
           onClose={() => setSelected(null)}
+          onDelete={handleDelete}
+          canDelete={canDeleteOrder(selectedOrder)}
         />
       )}
 
@@ -131,7 +144,7 @@ export default function OrdersPage({ user }) {
             {visible.map((o) => {
               return (
                 <div key={o.id} onClick={() => setSelected(o.id)}
-                  className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 flex items-center gap-4 hover:shadow-md hover:border-violet-200 cursor-pointer transition">
+                  className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 sm:p-5 flex items-center gap-3 sm:gap-4 hover:shadow-md hover:border-violet-200 cursor-pointer transition">
                   <div className="flex-1 min-w-0 grid grid-cols-1 sm:grid-cols-3 gap-4 items-center">
                     <div>
                       <p className="font-mono font-bold text-violet-700 text-sm">#{o.order_number}</p>
@@ -146,6 +159,7 @@ export default function OrdersPage({ user }) {
                       <p className="text-xs text-gray-400">{o.items?.length} items</p>
                     </div>
                   </div>
+                  {canDeleteOrder(o) && <button onClick={(event) => { event.stopPropagation(); handleDelete(o); }} aria-label={`Delete order ${o.order_number}`} title="Delete order" className="shrink-0 p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition"><Trash2 size={17} /></button>}
                   <ChevronRight size={16} className="text-gray-300 shrink-0" />
                 </div>
               );
