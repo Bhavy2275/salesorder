@@ -71,6 +71,15 @@ const cancelSchema = z.object({
   reason: z.string().min(5, 'Please provide a cancellation reason').max(300),
 });
 
+const legacyOrderSchema = z.object({
+  id: z.union([z.string(), z.number()]).transform(String),
+  order_number: z.union([z.string(), z.number()]).optional(),
+}).passthrough();
+
+const legacyImportSchema = z.object({
+  orders: z.array(legacyOrderSchema).max(500),
+});
+
 // ═══════════════════════════════════════════════
 // POST /api/orders — Create order
 // ═══════════════════════════════════════════════
@@ -101,6 +110,29 @@ router.post('/', can('create_order'), async (req, res, next) => {
   }
 });
 
+// Import browser-only orders as read-only history after a user upgrades to cloud storage.
+router.post('/legacy/import', can('view_own_orders'), async (req, res, next) => {
+  try {
+    const parsed = legacyImportSchema.safeParse(req.body);
+    if (!parsed.success) return send400(res, { error: 'Legacy order data is invalid.' });
+
+    const rows = parsed.data.orders.map((order) => ({
+      user_id: req.user.id,
+      legacy_order_id: order.id,
+      order_number: order.order_number == null ? null : String(order.order_number),
+      order_data: order,
+    }));
+    if (rows.length) {
+      const { error } = await supabaseAdmin.from('legacy_order_archives')
+        .upsert(rows, { onConflict: 'user_id,legacy_order_id', ignoreDuplicates: true });
+      if (error) throw error;
+    }
+    return sendSuccess(res, { data: { imported: rows.length } });
+  } catch (err) {
+    next(err);
+  }
+});
+
 // ═══════════════════════════════════════════════
 // GET /api/orders — List orders
 // ═══════════════════════════════════════════════
@@ -113,9 +145,25 @@ router.get('/', async (req, res, next) => {
       limit: parseInt(limit, 10) || 20,
     });
 
+    let archivesQuery = supabaseAdmin.from('legacy_order_archives')
+      .select('id, user_id, order_number, order_data, archived_at')
+      .order('archived_at', { ascending: false });
+    if (!['manager', 'admin'].includes(req.user.role)) archivesQuery = archivesQuery.eq('user_id', req.user.id);
+    const { data: archivedRows, error: archivesError } = await archivesQuery.limit(500);
+    if (archivesError) throw archivesError;
+    const archivedOrders = (archivedRows || []).map((row) => ({
+      ...row.order_data,
+      id: `legacy-${row.id}`,
+      order_number: row.order_number || row.order_data.order_number,
+      status: 'archived',
+      is_legacy_archive: true,
+      archived_at: row.archived_at,
+      salesperson: row.order_data.salesperson || { id: row.user_id, name: 'Legacy record' },
+    }));
+
     return sendSuccess(res, {
-      data: result.orders,
-      meta: result.pagination,
+      data: [...result.orders, ...archivedOrders],
+      meta: { ...result.pagination, total: result.pagination.total + archivedOrders.length },
     });
   } catch (err) {
     next(err);

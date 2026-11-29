@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ordersApi } from '../../api/orders.api';
+import { ordersApi, toOrderDetail } from '../../api/orders.api';
 import { format } from 'date-fns';
 import { ClipboardList, ChevronRight, Download, Printer, Trash2 } from 'lucide-react';
 import { downloadReceiptPdf, printReceipt } from '../../utils/receipt';
@@ -94,20 +94,29 @@ export default function OrdersPage({ user }) {
 
   const refreshOrders = useCallback(async () => {
     setLoading(true); setError('');
-    try { setOrders(await ordersApi.list()); }
+    try {
+      const raw = localStorage.getItem('so_orders');
+      if (raw) {
+        const legacyOrders = JSON.parse(raw);
+        if (Array.isArray(legacyOrders) && legacyOrders.length) await ordersApi.importLegacy(legacyOrders);
+        if (Array.isArray(legacyOrders)) localStorage.removeItem('so_orders');
+      }
+      setOrders(await ordersApi.list());
+    }
     catch (err) { setError(err.response?.data?.error || 'Could not load cloud orders. Please sign in again or retry.'); }
     finally { setLoading(false); }
   }, []);
 
   useEffect(() => { refreshOrders(); }, [refreshOrders]);
 
-  const canCancelOrder = (order) => !['cancelled', 'delivered', 'dispatched', 'packed', 'picking'].includes(order.status) &&
+  const canCancelOrder = (order) => !order.is_legacy_archive && !['cancelled', 'delivered', 'dispatched', 'packed', 'picking'].includes(order.status) &&
     (user?.role === 'admin' || user?.role === 'manager' ||
     (user?.role === 'salesperson' && String(order.salesperson?.id) === String(user.id)));
 
   const [selectedDetail, setSelectedDetail] = useState(null);
   const openOrder = async (order) => {
     setSelectedDetail(null); setError('');
+    if (order.is_legacy_archive) { setSelectedDetail(toOrderDetail(order)); return; }
     try { setSelectedDetail(await ordersApi.detail(order.id)); }
     catch (err) { setError(err.response?.data?.error || 'Could not load order details.'); }
   };
@@ -182,7 +191,7 @@ export default function OrdersPage({ user }) {
                       <p className="text-xs text-gray-400">{o.item_count} items</p>
                     </div>
                   </div>
-                  <span className={`hidden sm:inline text-xs rounded-full px-2.5 py-1 capitalize ${o.status === 'cancelled' ? 'bg-red-50 text-red-600' : 'bg-gray-100 text-gray-600'}`}>{o.status}</span>
+                  <span className={`hidden sm:inline text-xs rounded-full px-2.5 py-1 capitalize ${o.status === 'cancelled' ? 'bg-red-50 text-red-600' : 'bg-gray-100 text-gray-600'}`}>{o.is_legacy_archive ? 'Archived' : o.status}</span>
                   {canCancelOrder(o) && <button disabled={busyOrder === o.id} onClick={(event) => { event.stopPropagation(); handleCancel(o); }} aria-label={`Cancel order ${o.order_number}`} title="Cancel order" className="shrink-0 p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition disabled:opacity-50"><Trash2 size={17} /></button>}
                   <ChevronRight size={16} className="text-gray-300 shrink-0" />
                 </div>

@@ -48,6 +48,10 @@ export function toOrderDetail(row) {
 }
 
 export const ordersApi = {
+  async importLegacy(orders) {
+    const { data } = await api.post('/orders/legacy/import', { orders });
+    return data.data;
+  },
   async list({ page = 1, limit = 100 } = {}) {
     const { data } = await api.get('/orders', { params: { page, limit } });
     return (data.data || []).map(toOrderSummary);

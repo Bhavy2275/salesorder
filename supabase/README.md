@@ -27,12 +27,13 @@ Run migrations **in sequence**. Each file depends on the previous ones.
 | `014_service_role_grants.sql` | Grants backend access to the service role and sets defaults for future tables |
 | `015_test_admin_and_product_hsn.sql` | Temporary test admin, product metadata, and UI categories |
 | `016_cloud_order_otp_sessions.sql` | Stores short-lived order OTP sessions in Supabase when Redis is disabled |
+| `017_legacy_order_archives.sql` | Keeps orders imported from browser storage as read-only cloud history |
 
 ---
 
 ## Running Migrations
 
-Apply new migrations in order in the Supabase SQL Editor. The order cloud-storage update requires `016_cloud_order_otp_sessions.sql` so OTP verification works with Redis disabled. The previous product fix also requires `015_test_admin_and_product_hsn.sql`, which creates one temporary admin account:
+Apply new migrations in order in the Supabase SQL Editor. Order cloud storage requires `016_cloud_order_otp_sessions.sql` for OTP verification with Redis disabled and `017_legacy_order_archives.sql` for importing older browser-only orders. The previous product fix also requires `015_test_admin_and_product_hsn.sql`, which creates one temporary admin account:
 
 - Email: `test.admin@salesorder.in`
 - Password: `Password@123`
@@ -101,8 +102,8 @@ notifications (per user)
 ### 1. Price Snapshotting
 `order_items` stores `product_name`, `sku_code`, `unit_price`, and `gst_percent` **at the time of order**. This ensures historical orders are never affected by future price changes.
 
-### 2. OTP in Redis, Not Postgres
-The actual OTP value (bcrypt hash) lives in Redis with a 10-minute TTL. `otp_logs` is a permanent audit trail of **events** (sent, verified, expired) — it never stores the OTP itself.
+### 2. OTP Storage
+Order OTP hashes live in `order_otp_sessions` in Supabase when `REDIS_OPTIONAL=true`; Redis is used when enabled. OTPs expire after 10 minutes, are limited to three attempts, and are deleted after verification. `otp_logs` is the permanent audit trail and never stores the plaintext OTP.
 
 ### 3. Immutable OTP Logs
 No `UPDATE` or `DELETE` RLS policies exist on `otp_logs`. The application enforces append-only behavior. This satisfies audit requirements.
