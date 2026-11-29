@@ -101,7 +101,7 @@ export async function getSignedPDFUrl(orderId) {
     return generateOrFetchOrderPDF(orderId, false);
   }
 
-  const signedUrl = generateSignedDownloadUrl(order.pdf_public_id);
+  const signedUrl = await generateSignedDownloadUrl(order.pdf_public_id);
   return { pdfUrl: signedUrl, publicId: order.pdf_public_id, generated: false };
 }
 

@@ -34,7 +34,7 @@ const app = express();
 
 // Helmet sets sensible security headers (CSP, HSTS, X-Frame-Options, etc.)
 app.use(helmet({
-  crossOriginResourcePolicy: { policy: 'cross-origin' }, // Allow Cloudinary images
+  crossOriginResourcePolicy: { policy: 'cross-origin' }, // Allow remote product images
 }));
 
 // CORS — restrict to allowed origins

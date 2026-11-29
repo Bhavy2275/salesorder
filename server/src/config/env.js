@@ -47,11 +47,6 @@ const envSchema = z.object({
   MSG91_WHATSAPP_NUMBER: z.string().optional(),
   OTP_TTL_SECONDS: z.coerce.number().default(600),
 
-  // Cloudinary (PDF storage)
-  CLOUDINARY_CLOUD_NAME: z.string().optional(),
-  CLOUDINARY_API_KEY: z.string().optional(),
-  CLOUDINARY_API_SECRET: z.string().optional(),
-
   // PDF generation
   SKIP_PDF_IN_DEV: z.string().default('true'),  // Set false to test Puppeteer locally
 
