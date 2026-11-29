@@ -61,7 +61,5 @@ export const ordersApi = {
     return toOrderDetail(data.data);
   },
   create: (payload) => api.post('/orders', payload).then((response) => response.data.data),
-  sendOtp: (id) => api.post(`/orders/${id}/otp/send`, { channel: 'sms' }).then((response) => response.data.data),
-  verifyOtp: (id, otp) => api.post(`/orders/${id}/otp/verify`, { otp }).then((response) => response.data.data),
   cancel: (id, reason) => api.patch(`/orders/${id}/cancel`, { reason }).then((response) => response.data.data),
 };

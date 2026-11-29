@@ -2,7 +2,7 @@
  * redis.js — Redis client with graceful dev fallback
  *
  * If REDIS_OPTIONAL=true (in .env), exports a no-op stub so the server
- * boots without Redis. OTP / cache features silently skip when stub is active.
+ * boots without Redis. Cache features silently skip when stub is active.
  */
 
 import Redis from 'ioredis';
@@ -11,7 +11,6 @@ import { logger } from '../utils/logger.js';
 
 // ─── Key builders ─────────────────────────────────────────────────────────────
 export const RedisKeys = {
-  otp:           (orderId)     => `otp:${orderId}`,
   refreshToken:  (userId, fam) => `rt:${userId}:${fam}`,
   userCache:     (userId)      => `user_cache:${userId}`,
   blacklist:     (jti)         => `blacklist:${jti}`,
@@ -22,7 +21,7 @@ export const RedisKeys = {
 // ─── Build client ─────────────────────────────────────────────────────────────
 function buildClient() {
   if (env.REDIS_OPTIONAL === 'true') {
-    logger.warn('[Redis Stub] REDIS_OPTIONAL=true — OTP, cache, and sessions are disabled in dev.');
+    logger.warn('[Redis Stub] REDIS_OPTIONAL=true — cache and sessions are disabled in dev.');
     const noop = async () => null;
     return {
       status: 'stub',

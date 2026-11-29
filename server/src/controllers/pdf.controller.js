@@ -5,7 +5,7 @@
  * 1. Generating a fresh PDF on demand
  * 2. Returning the signed URL for an existing PDF
  * 3. Streaming the HTML preview (dev only)
- * 4. Triggering generation on order confirmation (called from verifyOrderOTP)
+ * 4. Triggering generation on order confirmation (called after order placement)
  */
 
 import { supabaseAdmin } from '../config/db.js';
@@ -22,7 +22,7 @@ async function fetchOrderForPDF(orderId) {
     .select(`
       id, order_number, status, grand_total, subtotal, total_gst,
       discount_amount, payment_terms, delivery_date, notes,
-      otp_verified_at, placed_at, dispatched_at, delivered_at,
+      placed_at, dispatched_at, delivered_at,
       client:client_id (
         id, business_name, contact_person, mobile_primary, delivery_address
       ),
@@ -108,8 +108,8 @@ export async function getSignedPDFUrl(orderId) {
 // ─── Background generation (called after order confirmation) ─────────────────
 
 /**
- * Fire-and-forget PDF generation after OTP verification.
- * Does NOT block the OTP response — PDF is generated in background.
+ * Fire-and-forget PDF generation after order placement.
+ * Does NOT block the order response — PDF is generated in background.
  *
  * @param {string} orderId
  */

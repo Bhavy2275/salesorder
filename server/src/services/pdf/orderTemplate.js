@@ -326,11 +326,6 @@ export function buildOrderPDF(order) {
         <div class="info-label">Employee Code</div>
         <div class="info-value">${order.salesperson?.employee_code || '—'}</div>
       </div>
-      ${order.otp_verified_at ? `
-      <div class="info-row">
-        <div class="info-label">OTP Verified</div>
-        <div class="info-value">${fmtDate(order.otp_verified_at)} ✓</div>
-      </div>` : ''}
     </div>
   </div>
 

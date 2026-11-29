@@ -49,16 +49,3 @@ export const apiLimiter = rateLimit({
   keyGenerator: (req) => req.user?.id || req.ip,
   skip: () => env.NODE_ENV === 'test',
 });
-
-// ─── OTP Rate Limiter ─────────────────────────────────────────────────────────
-// Applied to: POST /api/orders/:id/otp/send
-// Max 3 OTP sends per order per 10 minutes (matches OTP TTL)
-export const otpLimiter = rateLimit({
-  windowMs: 10 * 60 * 1000,  // 10 minutes
-  max: 3,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
-  handler: rateLimitHandler,
-  keyGenerator: (req) => `${req.user?.id}:${req.params.orderId || 'unknown'}`,
-  skip: () => env.NODE_ENV === 'test',
-});

@@ -8,8 +8,6 @@
  *   POST   /api/auth/logout-all     - Invalidate ALL sessions for this user
  *   GET    /api/auth/me             - Get current user profile (authenticated)
  *   PATCH  /api/auth/me/password    - Change own password (authenticated)
- *   POST   /api/auth/forgot-password - Request password reset (sends OTP to mobile)
- *   POST   /api/auth/reset-password  - Reset password using OTP
  */
 
 import express from 'express';
@@ -58,17 +56,6 @@ const changePasswordSchema = z.object({
     .regex(/[A-Z]/, 'Must contain at least one uppercase letter')
     .regex(/[0-9]/, 'Must contain at least one number')
     .regex(/[^A-Za-z0-9]/, 'Must contain at least one special character'),
-});
-
-const resetPasswordSchema = z.object({
-  mobile: z.string().min(10).max(15),
-  otp: z.string().length(6, 'OTP must be 6 digits'),
-  newPassword: z
-    .string()
-    .min(8)
-    .regex(/[A-Z]/)
-    .regex(/[0-9]/)
-    .regex(/[^A-Za-z0-9]/),
 });
 
 // ─── Helper: set secure refresh token cookie ─────────────────────────────────

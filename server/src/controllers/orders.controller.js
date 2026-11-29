@@ -2,26 +2,18 @@
  * orders.controller.js — Order Lifecycle Business Logic
  *
  * Responsibilities:
- *  - Create draft order with reserved stock
- *  - Send OTP to client mobile
- *  - Verify OTP and transition order to 'placed'
+ *  - Create and place orders with reserved stock
  *  - Cancel order and release stock reservations
  *  - Fetch order list and detail
  *
  * Stock lifecycle:
- *  draft created    → reserve_stock() called per item
- *  OTP verified     → status = 'placed' (stock still reserved)
+ *  placed           → stock reserved per item
  *  dispatched       → confirm_stock_sale() called (stock_qty reduced)
  *  cancelled        → release_stock_reservation() called
  */
 
 import { supabaseAdmin } from '../config/db.js';
 import { logger } from '../utils/logger.js';
-import {
-  generateAndStoreOTP,
-  sendOTP,
-  verifyOTP,
-} from '../services/otp.service.js';
 import { generatePDFInBackground } from './pdf.controller.js';
 
 // ─── CREATE ORDER ─────────────────────────────────────────────────────────────
@@ -164,7 +156,6 @@ export async function createOrder(payload, salespersonId) {
       p_total_gst: Math.round(totalGst * 100) / 100,
       p_discount_amount: Math.round(discountAmount * 100) / 100,
       p_grand_total: Math.round(grandTotal * 100) / 100,
-      p_otp_sent_to: client.mobile_primary,
       p_items: enrichedItems,
     });
 
@@ -174,143 +165,8 @@ export async function createOrder(payload, salespersonId) {
   }
 
   logger.info(`Order ${order.order_number} created for client ${client.business_name}`);
+  generatePDFInBackground(order.id);
   return order;
-}
-
-// ─── SEND OTP ─────────────────────────────────────────────────────────────────
-
-/**
- * Generate and send OTP to the client's mobile.
- * Can be called multiple times (resend flow) with rate limiting enforced at route level.
- *
- * @param {string} orderId
- * @param {string} salespersonId - Must own this order
- * @param {string} channel - 'sms' | 'whatsapp'
- * @returns {object} { sentTo, channel, expiresInSeconds }
- */
-export async function sendOrderOTP(orderId, salespersonId, channel = 'sms') {
-  // ── 1. Fetch order and verify ownership ───────────────────────────────────
-  const { data: order, error } = await supabaseAdmin
-    .from('orders')
-    .select('id, order_number, status, otp_sent_to, client:client_id(mobile_primary, business_name)')
-    .eq('id', orderId)
-    .eq('salesperson_id', salespersonId) // RBAC: salesperson can only OTP their own orders
-    .single();
-
-  if (error || !order) {
-    throw Object.assign(new Error('Order not found.'), { statusCode: 404 });
-  }
-
-  // Only allow OTP for orders in draft or placed (resend) state
-  if (!['draft', 'placed'].includes(order.status)) {
-    throw Object.assign(
-      new Error(`Cannot send OTP for order in '${order.status}' status.`),
-      { statusCode: 400 }
-    );
-  }
-
-  const mobile = order.otp_sent_to || order.client?.mobile_primary;
-  if (!mobile) {
-    throw Object.assign(new Error('No mobile number found for this client.'), { statusCode: 400 });
-  }
-
-  // ── 2. Generate OTP and store in Redis ────────────────────────────────────
-  const otp = await generateAndStoreOTP(orderId, mobile);
-
-  // ── 3. Send OTP via SMS/WhatsApp ──────────────────────────────────────────
-  const { channel: sentChannel, messageId } = await sendOTP(mobile, otp, channel);
-
-  logger.info(`OTP sent for order ${order.order_number} to ${mobile.slice(-4).padStart(mobile.length, '*')} via ${sentChannel}`);
-
-  return {
-    sentTo: mobile,
-    maskedMobile: `${mobile.slice(0, 2)}******${mobile.slice(-2)}`,
-    channel: sentChannel,
-    expiresInSeconds: parseInt(process.env.OTP_TTL_SECONDS || '600', 10),
-    messageId,
-  };
-}
-
-// ─── VERIFY OTP & CONFIRM ORDER ───────────────────────────────────────────────
-
-/**
- * Verify OTP and transition order from 'draft' → 'placed'.
- * This is the critical confirmation step — order becomes visible to warehouse.
- *
- * @param {string} orderId
- * @param {string} submittedOtp - 6-digit code from client
- * @param {string} salespersonId
- * @param {object} auditMeta - Device/location info for audit log
- * @returns {object} Updated order
- */
-export async function verifyOrderOTP(orderId, submittedOtp, salespersonId, auditMeta = {}) {
-  // ── 1. Fetch order ────────────────────────────────────────────────────────
-  const { data: order, error } = await supabaseAdmin
-    .from('orders')
-    .select('id, order_number, status, otp_sent_to, client_id, otp_verified')
-    .eq('id', orderId)
-    .eq('salesperson_id', salespersonId)
-    .single();
-
-  if (error || !order) {
-    throw Object.assign(new Error('Order not found.'), { statusCode: 404 });
-  }
-
-  if (order.otp_verified) {
-    throw Object.assign(new Error('Order is already confirmed.'), { statusCode: 400 });
-  }
-
-  if (!['draft', 'placed'].includes(order.status)) {
-    throw Object.assign(
-      new Error(`Cannot verify OTP for order in '${order.status}' status.`),
-      { statusCode: 400 }
-    );
-  }
-
-  // ── 2. Verify OTP ─────────────────────────────────────────────────────────
-  const result = await verifyOTP(orderId, submittedOtp, {
-    salespersonId,
-    clientId: order.client_id,
-    mobile: order.otp_sent_to,
-    channel: 'sms',
-    ...auditMeta,
-  });
-
-  if (!result.valid) {
-    // Return structured error so mobile can show remaining attempts
-    throw Object.assign(new Error(result.reason), {
-      statusCode: 400,
-      attemptsLeft: result.attemptsLeft,
-      code: 'OTP_INVALID',
-    });
-  }
-
-  // ── 3. Transition order to 'placed' ───────────────────────────────────────
-  const now = new Date().toISOString();
-  const { data: updatedOrder, error: updateError } = await supabaseAdmin
-    .from('orders')
-    .update({
-      status: 'placed',
-      otp_verified: true,
-      otp_verified_at: now,
-      placed_at: now,
-    })
-    .eq('id', orderId)
-    .select(`
-      id, order_number, status, grand_total, otp_verified_at,
-      client:client_id (business_name, mobile_primary),
-      salesperson:salesperson_id (name)
-    `)
-    .single();
-
-  if (updateError) throw updateError;
-
-  logger.info(`Order ${order.order_number} confirmed via OTP.`);
-
-  // Generate PDF in background — does not block response
-  generatePDFInBackground(orderId);
-
-  return updatedOrder;
 }
 
 // ─── CANCEL ORDER ─────────────────────────────────────────────────────────────
@@ -403,7 +259,7 @@ export async function getOrderDetail(orderId, salespersonId, role) {
     .select(`
       id, order_number, status, grand_total, subtotal, total_gst,
       discount_amount, payment_terms, delivery_date, notes,
-      otp_verified, otp_verified_at, placed_at, dispatched_at, delivered_at,
+      placed_at, dispatched_at, delivered_at,
       cancelled_at, cancel_reason, created_at, pdf_url,
       client:client_id (
         id, business_name, contact_person, mobile_primary, mobile_secondary, gst_number,

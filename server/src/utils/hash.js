@@ -25,7 +25,7 @@ export async function verifyPassword(password, hash) {
 }
 
 /**
- * Hash a token (refresh token, OTP) for storage.
+ * Hash a token (such as a refresh token) for storage.
  * bcrypt is used here too — not just for passwords.
  * Rounds set lower (8) for token hashing because tokens are already random
  * and bcrypt is used only for storage security, not key stretching.

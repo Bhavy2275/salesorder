@@ -90,7 +90,7 @@ router.get('-preview', async (req, res, next) => {
       .select(`
         id, order_number, status, grand_total, subtotal, total_gst,
         discount_amount, payment_terms, delivery_date, notes,
-        otp_verified_at, placed_at,
+        placed_at,
         client:client_id (business_name, contact_person, mobile_primary, delivery_address),
         salesperson:salesperson_id (name, employee_code),
         items:order_items (product_name, sku_code, quantity, unit, unit_price, gst_percent, gst_amount, discount_amount, line_total, free_qty, scheme_name)
