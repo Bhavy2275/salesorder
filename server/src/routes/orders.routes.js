@@ -210,7 +210,8 @@ router.patch('/:id/cancel', async (req, res, next) => {
       req.params.id,
       req.user.id,
       parsed.data.reason,
-      req.user.id
+      req.user.id,
+      req.user.role
     );
 
     return sendSuccess(res, { data: result, message: 'Order cancelled.' });

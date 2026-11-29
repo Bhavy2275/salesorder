@@ -26,12 +26,13 @@ Run migrations **in sequence**. Each file depends on the previous ones.
 | `013_order_overview_metrics.sql` | Warehouse order overview view and metrics |
 | `014_service_role_grants.sql` | Grants backend access to the service role and sets defaults for future tables |
 | `015_test_admin_and_product_hsn.sql` | Temporary test admin, product metadata, and UI categories |
+| `016_cloud_order_otp_sessions.sql` | Stores short-lived order OTP sessions in Supabase when Redis is disabled |
 
 ---
 
 ## Running Migrations
 
-For the product database connection fix, apply `015_test_admin_and_product_hsn.sql` in the Supabase SQL Editor. It creates one temporary admin account:
+Apply new migrations in order in the Supabase SQL Editor. The order cloud-storage update requires `016_cloud_order_otp_sessions.sql` so OTP verification works with Redis disabled. The previous product fix also requires `015_test_admin_and_product_hsn.sql`, which creates one temporary admin account:
 
 - Email: `test.admin@salesorder.in`
 - Password: `Password@123`

@@ -27,6 +27,7 @@ import { logger } from '../utils/logger.js';
 
 const MAX_ATTEMPTS = 3;
 const OTP_BCRYPT_ROUNDS = 8; // Lower rounds — OTP verification must be fast (<200ms)
+const useDatabaseOtp = env.REDIS_OPTIONAL === 'true';
 
 // ─── OTP Generation ───────────────────────────────────────────────────────────
 
@@ -58,8 +59,20 @@ export async function generateAndStoreOTP(orderId, mobile) {
     createdAt: new Date().toISOString(),
   });
 
-  // Store with TTL — auto-expires after 10 minutes
-  await redis.setex(RedisKeys.otp(orderId), env.OTP_TTL_SECONDS, payload);
+  if (useDatabaseOtp) {
+    const { error } = await supabaseAdmin.from('order_otp_sessions').upsert({
+      order_id: orderId,
+      otp_hash: hash,
+      mobile_sent_to: mobile,
+      attempt_count: 0,
+      created_at: new Date().toISOString(),
+      expires_at: new Date(Date.now() + env.OTP_TTL_SECONDS * 1000).toISOString(),
+    }, { onConflict: 'order_id' });
+    if (error) throw error;
+  } else {
+    // Store with TTL — auto-expires after 10 minutes
+    await redis.setex(RedisKeys.otp(orderId), env.OTP_TTL_SECONDS, payload);
+  }
 
   logger.info(`OTP generated for order ${orderId}, mobile ${mobile.slice(-4).padStart(mobile.length, '*')}`);
 
@@ -163,19 +176,36 @@ async function sendViaWhatsApp(mobile, otp) {
  */
 export async function verifyOTP(orderId, submittedOtp, auditMeta = {}) {
   const redisKey = RedisKeys.otp(orderId);
-  const stored = await redis.get(redisKey);
+  let data;
+  if (useDatabaseOtp) {
+    const { data: session, error } = await supabaseAdmin.from('order_otp_sessions')
+      .select('otp_hash, mobile_sent_to, attempt_count, created_at, expires_at')
+      .eq('order_id', orderId)
+      .maybeSingle();
+    if (error) throw error;
+    data = session ? {
+      hash: session.otp_hash,
+      mobile: session.mobile_sent_to,
+      attempts: session.attempt_count,
+      createdAt: session.created_at,
+      expiresAt: session.expires_at,
+    } : null;
+  } else {
+    const stored = await redis.get(redisKey);
+    data = stored ? JSON.parse(stored) : null;
+  }
 
   // ── 1. Check if OTP exists ────────────────────────────────────────────────
-  if (!stored) {
+  if (!data || (data.expiresAt && new Date(data.expiresAt) <= new Date())) {
+    if (useDatabaseOtp && data) await supabaseAdmin.from('order_otp_sessions').delete().eq('order_id', orderId);
     await writeOTPAuditLog(orderId, auditMeta, false, 'expired');
     return { valid: false, reason: 'OTP has expired. Please request a new OTP.' };
   }
 
-  const data = JSON.parse(stored);
-
   // ── 2. Check attempt count ────────────────────────────────────────────────
   if (data.attempts >= MAX_ATTEMPTS) {
-    await redis.del(redisKey); // Invalidate — too many attempts
+    if (useDatabaseOtp) await supabaseAdmin.from('order_otp_sessions').delete().eq('order_id', orderId);
+    else await redis.del(redisKey); // Invalidate — too many attempts
     await writeOTPAuditLog(orderId, auditMeta, false, 'max_attempts');
     return { valid: false, reason: 'Too many incorrect attempts. Please request a new OTP.' };
   }
@@ -186,9 +216,11 @@ export async function verifyOTP(orderId, submittedOtp, auditMeta = {}) {
   if (!isMatch) {
     // Increment attempt counter and re-save
     data.attempts += 1;
-    const ttl = await redis.ttl(redisKey);
-    if (ttl > 0) {
-      await redis.setex(redisKey, ttl, JSON.stringify(data));
+    if (useDatabaseOtp) {
+      await supabaseAdmin.from('order_otp_sessions').update({ attempt_count: data.attempts }).eq('order_id', orderId);
+    } else {
+      const ttl = await redis.ttl(redisKey);
+      if (ttl > 0) await redis.setex(redisKey, ttl, JSON.stringify(data));
     }
 
     const attemptsLeft = MAX_ATTEMPTS - data.attempts;
@@ -204,7 +236,8 @@ export async function verifyOTP(orderId, submittedOtp, auditMeta = {}) {
   }
 
   // ── 4. Valid! Delete from Redis (one-time use) ────────────────────────────
-  await redis.del(redisKey);
+  if (useDatabaseOtp) await supabaseAdmin.from('order_otp_sessions').delete().eq('order_id', orderId);
+  else await redis.del(redisKey);
   await writeOTPAuditLog(orderId, auditMeta, true, null);
 
   logger.info(`OTP verified successfully for order ${orderId}`);

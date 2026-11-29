@@ -315,7 +315,7 @@ export async function verifyOrderOTP(orderId, submittedOtp, salespersonId, audit
 
 // ─── CANCEL ORDER ─────────────────────────────────────────────────────────────
 
-export async function cancelOrder(orderId, salespersonId, reason, cancelledBy) {
+export async function cancelOrder(orderId, actorId, reason, cancelledBy, actorRole = 'salesperson') {
   const { data: order, error } = await supabaseAdmin
     .from('orders')
     .select('id, order_number, status, salesperson_id')
@@ -327,8 +327,8 @@ export async function cancelOrder(orderId, salespersonId, reason, cancelledBy) {
   }
 
   // Only salesperson (own orders) or manager/admin can cancel
-  const isOwner = order.salesperson_id === salespersonId;
-  if (!isOwner) {
+  const isOwner = order.salesperson_id === actorId;
+  if (!isOwner && !['manager', 'admin'].includes(actorRole)) {
     throw Object.assign(new Error('Not authorised to cancel this order.'), { statusCode: 403 });
   }
 
@@ -406,7 +406,7 @@ export async function getOrderDetail(orderId, salespersonId, role) {
       otp_verified, otp_verified_at, placed_at, dispatched_at, delivered_at,
       cancelled_at, cancel_reason, created_at, pdf_url,
       client:client_id (
-        id, business_name, contact_person, mobile_primary,
+        id, business_name, contact_person, mobile_primary, mobile_secondary, gst_number,
         billing_address, delivery_address, geo_lat, geo_lng
       ),
       salesperson:salesperson_id (id, name, mobile, employee_code),

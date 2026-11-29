@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { store } from '../../store/appStore';
 import { productsApi, toProductForm } from '../../api/products.api';
+import { clientsApi } from '../../api/clients.api';
+import { ordersApi } from '../../api/orders.api';
 import { Search, Plus, Minus, ShoppingCart, Trash2, CheckCircle, X, Download, Printer } from 'lucide-react';
 import { downloadReceiptPdf, printReceipt } from '../../utils/receipt';
 
@@ -51,6 +52,27 @@ function SuccessModal({ order, onClose }) {
   );
 }
 
+function OrderOtpModal({ pending, busy, error, onVerify, onResend, onCancel }) {
+  const [otp, setOtp] = useState('');
+  return (
+    <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+      <form onSubmit={(event) => { event.preventDefault(); onVerify(otp); }} className="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6 space-y-4">
+        <div>
+          <h2 className="text-lg font-black text-gray-900">Confirm order #{pending.order_number}</h2>
+          <p className="text-sm text-gray-500 mt-1">Enter the verification code sent to {pending.maskedMobile || 'the customer mobile number'}.</p>
+        </div>
+        {error && <div role="alert" className="rounded-xl bg-red-50 border border-red-100 p-3 text-sm text-red-700">{error}</div>}
+        <input autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={otp} onChange={(event) => setOtp(event.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="6-digit code" className="w-full text-center tracking-[0.4em] text-xl px-3 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-violet-500" />
+        <button disabled={busy || otp.length !== 6} className="w-full bg-violet-600 hover:bg-violet-700 disabled:opacity-50 text-white font-bold py-3 rounded-xl">{busy ? 'Verifying…' : 'Verify and Place Order'}</button>
+        <div className="flex justify-between text-sm">
+          <button type="button" onClick={onResend} disabled={busy} className="text-violet-700 font-semibold disabled:opacity-50">Resend code</button>
+          <button type="button" onClick={onCancel} disabled={busy} className="text-gray-500">Cancel order</button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
 export default function NewOrderPage({ user }) {
   const [products, setProducts] = useState([]);
   const [productsLoading, setProductsLoading] = useState(true);
@@ -65,6 +87,9 @@ export default function NewOrderPage({ user }) {
   const [notes, setNotes]   = useState('');
   const [payment, setPayment] = useState('cash');
   const [success, setSuccess] = useState(null);
+  const [pendingOrder, setPendingOrder] = useState(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [orderError, setOrderError] = useState('');
 
   useEffect(() => {
     let cancelled = false;
@@ -105,25 +130,80 @@ export default function NewOrderPage({ user }) {
   const cartTotal = cartItems.reduce((s, it) => s + it.total, 0);
   const cartGST   = cartItems.reduce((s, it) => s + (it.total * it.gst) / 100, 0);
 
-  const placeOrder = () => {
+  const placeOrder = async () => {
     if (!client.trim()) { alert('Please enter client name.'); return; }
+    if (!/^\d{10,15}$/.test(mobile.replace(/\D/g, ''))) { setOrderError('Enter a valid customer mobile number to receive the order verification code.'); return; }
     if (cartItems.length === 0) { alert('Add at least one product to cart.'); return; }
-    const order = store.placeOrder({
-      salesperson:  { name: user.name, id: user.id },
-      client:       { name: client, mobile, alternate_mobile: alternateMobile, address, gstin },
-      items:        cartItems.map((i) => ({ productId: i.id, name: i.name, sku: i.sku, hsn: i.hsn, price: i.price, quantity: i.quantity, unit: i.unit, gst: i.gst })),
-      notes,
-      paymentTerms: payment,
-    });
-    printReceipt(order);
-    setSuccess(order);
-    setCart({});
-    setClient('');
-    setMobile('');
-    setAlternateMobile('');
-    setAddress('');
-    setGstin('');
-    setNotes('');
+    setSubmitting(true);
+    setOrderError('');
+    try {
+      const clientRecord = await clientsApi.createOrGet({
+        businessName: client.trim(),
+        contactPerson: client.trim(),
+        mobilePrimary: mobile.replace(/\D/g, ''),
+        mobileSecondary: alternateMobile.replace(/\D/g, '') || null,
+        gstNumber: gstin.trim() || null,
+        address: address.trim(),
+        paymentTerms: payment,
+      });
+      const created = await ordersApi.create({
+        clientId: clientRecord.id,
+        items: cartItems.map((item) => ({ productId: item.id, quantity: item.quantity, unitPrice: item.price, gstPercent: item.gst })),
+        paymentTerms: payment,
+        notes: notes.trim() || undefined,
+      });
+      setPendingOrder({ ...created, client: { name: clientRecord.business_name }, otpSent: false });
+      const sent = await ordersApi.sendOtp(created.id);
+      setPendingOrder((current) => current ? { ...current, maskedMobile: sent.maskedMobile, otpSent: true } : current);
+    } catch (error) {
+      setOrderError(error.response?.data?.error || 'Could not save the order to Supabase. Check your connection and try again.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const verifyOrderCode = async (otp) => {
+    if (!pendingOrder) return;
+    setSubmitting(true);
+    setOrderError('');
+    try {
+      const confirmed = await ordersApi.verifyOtp(pendingOrder.id, otp);
+      const cloudOrder = await ordersApi.detail(confirmed.id);
+      setSuccess({
+        ...cloudOrder,
+        salesperson: cloudOrder.salesperson?.name ? cloudOrder.salesperson : { id: user.id, name: user.name },
+      });
+      setPendingOrder(null);
+      setCart({});
+      setClient(''); setMobile(''); setAlternateMobile(''); setAddress(''); setGstin(''); setNotes('');
+    } catch (error) {
+      setOrderError(error.response?.data?.error || 'The code could not be verified. Try again or resend it.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const resendOrderCode = async () => {
+    if (!pendingOrder) return;
+    setSubmitting(true); setOrderError('');
+    try {
+      const sent = await ordersApi.sendOtp(pendingOrder.id);
+      setPendingOrder((current) => current ? { ...current, maskedMobile: sent.maskedMobile, otpSent: true } : current);
+    } catch (error) {
+      setOrderError(error.response?.data?.error || 'Could not resend the code.');
+    } finally { setSubmitting(false); }
+  };
+
+  const cancelPendingOrder = async () => {
+    if (!pendingOrder) return;
+    setSubmitting(true); setOrderError('');
+    try {
+      await ordersApi.cancel(pendingOrder.id, 'Customer cancelled before OTP confirmation');
+      setPendingOrder(null);
+      setCart({});
+    } catch (error) {
+      setOrderError(error.response?.data?.error || 'Could not cancel the pending order.');
+    } finally { setSubmitting(false); }
   };
 
   if (success) {
@@ -132,7 +212,9 @@ export default function NewOrderPage({ user }) {
 
   return (
     <div className="min-h-screen bg-gray-50">
+      {pendingOrder && <OrderOtpModal pending={pendingOrder} busy={submitting} error={orderError} onVerify={verifyOrderCode} onResend={resendOrderCode} onCancel={cancelPendingOrder} />}
       <div className="max-w-screen-xl mx-auto px-4 py-5 sm:px-6 sm:py-6">
+        {orderError && !pendingOrder && <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{orderError}</div>}
         <div className="mb-6">
           <h1 className="text-2xl font-black text-gray-900">Place New Order</h1>
           <p className="text-sm text-gray-400 mt-1">Hi {user.name} — select products and submit order</p>
@@ -146,7 +228,7 @@ export default function NewOrderPage({ user }) {
               <h2 className="text-sm font-bold text-gray-800 mb-3">Customer Details</h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <label className="text-xs font-semibold text-gray-600">Party / Shop Name *<input value={client} onChange={(e) => setClient(e.target.value)} placeholder="e.g. Sharma General Store" className="mt-1 w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm font-normal bg-gray-50 focus:outline-none focus:ring-2 focus:ring-violet-500" /></label>
-                <label className="text-xs font-semibold text-gray-600">Mobile No.<input type="tel" value={mobile} onChange={(e) => setMobile(e.target.value)} placeholder="Primary mobile" className="mt-1 w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm font-normal bg-gray-50 focus:outline-none focus:ring-2 focus:ring-violet-500" /></label>
+                <label className="text-xs font-semibold text-gray-600">Mobile No. *<input type="tel" autoComplete="tel" value={mobile} onChange={(e) => setMobile(e.target.value)} placeholder="For the order code" className="mt-1 w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm font-normal bg-gray-50 focus:outline-none focus:ring-2 focus:ring-violet-500" /></label>
                 <label className="text-xs font-semibold text-gray-600">Alternate Mobile (optional)<input type="tel" value={alternateMobile} onChange={(e) => setAlternateMobile(e.target.value)} placeholder="Alternate contact" className="mt-1 w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm font-normal bg-gray-50 focus:outline-none focus:ring-2 focus:ring-violet-500" /></label>
                 <label className="text-xs font-semibold text-gray-600">GST No. (optional)<input value={gstin} onChange={(e) => setGstin(e.target.value.toUpperCase())} placeholder="GSTIN" className="mt-1 w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm font-normal bg-gray-50 focus:outline-none focus:ring-2 focus:ring-violet-500" /></label>
                 <label className="sm:col-span-2 text-xs font-semibold text-gray-600">Address<input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Delivery / billing address" className="mt-1 w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm font-normal bg-gray-50 focus:outline-none focus:ring-2 focus:ring-violet-500" /></label>
@@ -285,9 +367,9 @@ export default function NewOrderPage({ user }) {
 
                 <button
                   onClick={placeOrder}
-                  disabled={cartItems.length === 0 || !client.trim()}
+                  disabled={cartItems.length === 0 || !client.trim() || submitting}
                   className="w-full bg-green-600 hover:bg-green-700 disabled:opacity-40 text-white font-bold py-3 rounded-xl transition flex items-center justify-center gap-2">
-                  <CheckCircle size={16} /> Confirm Order
+                  <CheckCircle size={16} /> {submitting ? 'Saving to cloud…' : 'Confirm Order'}
                 </button>
               </div>
             </div>

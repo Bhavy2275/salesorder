@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { store } from '../../store/appStore';
+import React, { useCallback, useEffect, useState } from 'react';
+import { ordersApi } from '../../api/orders.api';
 import { format } from 'date-fns';
 import { ClipboardList, ChevronRight, Download, Printer, Trash2 } from 'lucide-react';
 import { downloadReceiptPdf, printReceipt } from '../../utils/receipt';
@@ -41,7 +41,7 @@ function OrderDetail({ order, onClose, onDelete, canDelete }) {
                   </div>
                   <div className="text-right">
                     <p className="text-sm font-bold text-gray-900">×{it.quantity}</p>
-                    <p className="text-xs text-gray-400">{fmt(it.price * it.quantity)}</p>
+                    <p className="text-xs text-gray-400">{fmt(it.total ?? it.price * it.quantity)}</p>
                   </div>
                 </div>
               ))}
@@ -68,7 +68,7 @@ function OrderDetail({ order, onClose, onDelete, canDelete }) {
         </div>
 
         <div className="px-6 py-4 border-t border-gray-100 space-y-2">
-          {canDelete && <button onClick={() => onDelete(order)} className="w-full flex items-center justify-center gap-2 border border-red-200 text-red-600 hover:bg-red-50 text-sm font-bold py-2.5 rounded-xl transition"><Trash2 size={15} /> Delete Order</button>}
+          {canDelete && <button onClick={() => onDelete(order)} className="w-full flex items-center justify-center gap-2 border border-red-200 text-red-600 hover:bg-red-50 text-sm font-bold py-2.5 rounded-xl transition"><Trash2 size={15} /> Cancel Order</button>}
           <div className="grid grid-cols-2 gap-2">
             <button onClick={() => printReceipt(order)}
               className="flex items-center justify-center gap-2 bg-violet-600 hover:bg-violet-700 text-white text-sm font-bold py-3 rounded-xl transition">
@@ -86,33 +86,54 @@ function OrderDetail({ order, onClose, onDelete, canDelete }) {
 }
 
 export default function OrdersPage({ user }) {
-  const [orders, setOrders]     = useState(() => store.getOrders());
-  const [selected, setSelected] = useState(null);
+  const [orders, setOrders]     = useState([]);
   const [search, setSearch]     = useState('');
+  const [loading, setLoading]   = useState(true);
+  const [error, setError]       = useState('');
+  const [busyOrder, setBusyOrder] = useState(null);
 
-  const canDeleteOrder = (order) => user?.role === 'admin' || user?.role === 'manager' ||
-    (user?.role === 'salesperson' && String(order.salesperson?.id) === String(user.id));
+  const refreshOrders = useCallback(async () => {
+    setLoading(true); setError('');
+    try { setOrders(await ordersApi.list()); }
+    catch (err) { setError(err.response?.data?.error || 'Could not load cloud orders. Please sign in again or retry.'); }
+    finally { setLoading(false); }
+  }, []);
 
-  const handleDelete = (order) => {
-    if (!window.confirm(`Delete order #${order.order_number}? This removes it from this browser's saved orders.`)) return;
-    const remainingOrders = store.deleteOrder(order.id);
-    setOrders(remainingOrders);
-    setSelected(null);
+  useEffect(() => { refreshOrders(); }, [refreshOrders]);
+
+  const canCancelOrder = (order) => !['cancelled', 'delivered', 'dispatched', 'packed', 'picking'].includes(order.status) &&
+    (user?.role === 'admin' || user?.role === 'manager' ||
+    (user?.role === 'salesperson' && String(order.salesperson?.id) === String(user.id)));
+
+  const [selectedDetail, setSelectedDetail] = useState(null);
+  const openOrder = async (order) => {
+    setSelectedDetail(null); setError('');
+    try { setSelectedDetail(await ordersApi.detail(order.id)); }
+    catch (err) { setError(err.response?.data?.error || 'Could not load order details.'); }
+  };
+
+  const handleCancel = async (order) => {
+    if (!window.confirm(`Cancel order #${order.order_number}? It will be marked cancelled in Supabase and remain in the order history.`)) return;
+    setBusyOrder(order.id); setError('');
+    try {
+      await ordersApi.cancel(order.id, 'Cancelled by an authorised user from Orders');
+      setSelectedDetail(null);
+      await refreshOrders();
+    } catch (err) { setError(err.response?.data?.error || 'Could not cancel this cloud order.'); }
+    finally { setBusyOrder(null); }
   };
 
   const query = search.trim().toLowerCase();
-  const visible = orders.filter((o) => !query || [o.order_number, o.client?.name, o.client?.gstin, o.items?.map((item) => item.name).join(' ')].some((value) => String(value || '').toLowerCase().includes(query)));
-
-  const selectedOrder = selected ? orders.find((o) => o.id === selected) : null;
+  const visible = orders.filter((o) => !query || [o.order_number, o.client?.name, o.client?.gstin].some((value) => String(value || '').toLowerCase().includes(query)));
 
   return (
     <div className="min-h-screen bg-gray-50">
-      {selectedOrder && (
+      {selectedDetail && (
         <OrderDetail
-          order={selectedOrder}
-          onClose={() => setSelected(null)}
-          onDelete={handleDelete}
-          canDelete={canDeleteOrder(selectedOrder)}
+          order={selectedDetail}
+          onClose={() => setSelectedDetail(null)}
+          onDelete={handleCancel}
+          canDelete={canCancelOrder(selectedDetail)}
         />
       )}
 
@@ -125,15 +146,17 @@ export default function OrdersPage({ user }) {
                 ? 'Team Orders'
                 : 'My Orders'}
           </h1>
-          <p className="text-sm text-gray-400 mt-1">{orders.length} total orders</p>
+          <p className="text-sm text-gray-400 mt-1">{orders.length} cloud orders</p>
         </div>
 
+        {error && <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}<button onClick={refreshOrders} className="ml-3 font-semibold underline">Retry</button></div>}
+
         <div className="mb-4">
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search party name, GST, bill no. or item name…" className="w-full px-4 py-3 bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-violet-500" />
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search party name, bill number, or GST…" className="w-full px-4 py-3 bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-violet-500" />
         </div>
 
         {/* Orders list */}
-        {visible.length === 0 ? (
+        {loading ? <div className="text-center py-16 bg-white rounded-2xl border border-gray-100 text-gray-400">Loading cloud orders…</div> : visible.length === 0 ? (
           <div className="text-center py-20 bg-white rounded-2xl border border-gray-100">
             <ClipboardList size={40} className="mx-auto mb-3 text-gray-200" />
             <p className="text-gray-400 font-medium">{query ? 'No matching orders' : 'No orders here yet'}</p>
@@ -143,12 +166,12 @@ export default function OrdersPage({ user }) {
           <div className="space-y-3">
             {visible.map((o) => {
               return (
-                <div key={o.id} onClick={() => setSelected(o.id)}
+                <div key={o.id} onClick={() => openOrder(o)}
                   className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 sm:p-5 flex items-center gap-3 sm:gap-4 hover:shadow-md hover:border-violet-200 cursor-pointer transition">
                   <div className="flex-1 min-w-0 grid grid-cols-1 sm:grid-cols-3 gap-4 items-center">
                     <div>
                       <p className="font-mono font-bold text-violet-700 text-sm">#{o.order_number}</p>
-                      <p className="text-xs text-gray-400 mt-0.5">{format(new Date(o.placed_at), 'dd MMM, h:mm a')}</p>
+                      <p className="text-xs text-gray-400 mt-0.5">{o.placed_at ? format(new Date(o.placed_at), 'dd MMM, h:mm a') : 'Pending confirmation'}</p>
                     </div>
                     <div>
                       <p className="font-semibold text-gray-800 text-sm truncate">{o.client?.name}</p>
@@ -156,10 +179,11 @@ export default function OrdersPage({ user }) {
                     </div>
                     <div className="text-center">
                       <p className="font-black text-gray-900">{fmt(o.grand_total)}</p>
-                      <p className="text-xs text-gray-400">{o.items?.length} items</p>
+                      <p className="text-xs text-gray-400">{o.item_count} items</p>
                     </div>
                   </div>
-                  {canDeleteOrder(o) && <button onClick={(event) => { event.stopPropagation(); handleDelete(o); }} aria-label={`Delete order ${o.order_number}`} title="Delete order" className="shrink-0 p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition"><Trash2 size={17} /></button>}
+                  <span className={`hidden sm:inline text-xs rounded-full px-2.5 py-1 capitalize ${o.status === 'cancelled' ? 'bg-red-50 text-red-600' : 'bg-gray-100 text-gray-600'}`}>{o.status}</span>
+                  {canCancelOrder(o) && <button disabled={busyOrder === o.id} onClick={(event) => { event.stopPropagation(); handleCancel(o); }} aria-label={`Cancel order ${o.order_number}`} title="Cancel order" className="shrink-0 p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition disabled:opacity-50"><Trash2 size={17} /></button>}
                   <ChevronRight size={16} className="text-gray-300 shrink-0" />
                 </div>
               );
