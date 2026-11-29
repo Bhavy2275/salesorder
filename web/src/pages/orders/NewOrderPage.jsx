@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { store } from '../../store/appStore';
+import { productsApi, toProductForm } from '../../api/products.api';
 import { Search, Plus, Minus, ShoppingCart, Trash2, CheckCircle, X, Download, Printer } from 'lucide-react';
 import { downloadReceiptPdf, printReceipt } from '../../utils/receipt';
 
@@ -51,7 +52,9 @@ function SuccessModal({ order, onClose }) {
 }
 
 export default function NewOrderPage({ user }) {
-  const [products]   = useState(() => store.getProducts());
+  const [products, setProducts] = useState([]);
+  const [productsLoading, setProductsLoading] = useState(true);
+  const [productsError, setProductsError] = useState('');
   const [search, setSearch] = useState('');
   const [cart, setCart]     = useState({}); // { productId: quantity }
   const [client, setClient] = useState('');
@@ -63,12 +66,27 @@ export default function NewOrderPage({ user }) {
   const [payment, setPayment] = useState('cash');
   const [success, setSuccess] = useState(null);
 
+  useEffect(() => {
+    let cancelled = false;
+    productsApi.list()
+      .then((rows) => {
+        if (!cancelled) setProducts(rows.map(toProductForm));
+      })
+      .catch((err) => {
+        if (!cancelled) setProductsError(err.response?.data?.error || 'Could not load products. Please retry.');
+      })
+      .finally(() => {
+        if (!cancelled) setProductsLoading(false);
+      });
+    return () => { cancelled = true; };
+  }, []);
+
   const filtered = products.filter(
     (p) =>
       p.stock > 0 &&
       (p.name.toLowerCase().includes(search.toLowerCase()) ||
-       p.sku.toLowerCase().includes(search.toLowerCase()) ||
-       p.category.toLowerCase().includes(search.toLowerCase()))
+       (p.sku || '').toLowerCase().includes(search.toLowerCase()) ||
+       (p.category || '').toLowerCase().includes(search.toLowerCase()))
   );
 
   const addToCart  = (id) => setCart((c) => ({ ...c, [id]: (c[id] || 0) + 1 }));
@@ -148,7 +166,9 @@ export default function NewOrderPage({ user }) {
 
             {/* Product grid */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {filtered.map((p) => {
+              {productsLoading && <div className="col-span-2 text-center py-12 text-gray-400 bg-white rounded-2xl border border-gray-100">Loading products...</div>}
+              {!productsLoading && productsError && <div role="alert" className="col-span-2 text-center py-12 text-red-600 bg-white rounded-2xl border border-red-100">{productsError}</div>}
+              {!productsLoading && !productsError && filtered.map((p) => {
                 const inCart = cart[p.id] || 0;
                 return (
                   <div key={p.id}
@@ -193,7 +213,7 @@ export default function NewOrderPage({ user }) {
                   </div>
                 );
               })}
-              {filtered.length === 0 && (
+              {!productsLoading && !productsError && filtered.length === 0 && (
                 <div className="col-span-2 text-center py-16 text-gray-400 bg-white rounded-2xl border border-gray-100">
                   No products found
                 </div>
