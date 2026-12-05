@@ -86,7 +86,7 @@ export default function NewOrderPage({ user }) {
 
   const filtered = products.filter(
     (p) =>
-      p.stock > 0 &&
+      p.availableStock > 0 &&
       (p.name.toLowerCase().includes(search.toLowerCase()) ||
        (p.sku || '').toLowerCase().includes(search.toLowerCase()) ||
        (p.category || '').toLowerCase().includes(search.toLowerCase()))
@@ -202,7 +202,7 @@ export default function NewOrderPage({ user }) {
                             <span className="font-black text-gray-900">{fmt(p.price)}</span>
                             <span className="text-xs text-gray-400 line-through ml-1">{fmt(p.mrp)}</span>
                           </div>
-                          <span className="text-xs text-gray-400">{p.stock} left</span>
+                          <span className="text-xs text-gray-400">{p.availableStock} available</span>
                         </div>
                       </div>
                     </div>
@@ -221,8 +221,8 @@ export default function NewOrderPage({ user }) {
                             <Minus size={13} />
                           </button>
                           <span className="w-6 text-center font-black text-gray-900 text-sm">{inCart}</span>
-                          <button onClick={() => inCart < p.stock && addToCart(p.id)}
-                            disabled={inCart >= p.stock}
+                          <button onClick={() => inCart < p.availableStock && addToCart(p.id)}
+                            disabled={inCart >= p.availableStock}
                             className="w-7 h-7 bg-violet-600 hover:bg-violet-700 disabled:opacity-40 rounded-lg flex items-center justify-center text-white transition">
                             <Plus size={13} />
                           </button>

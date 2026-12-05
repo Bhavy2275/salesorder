@@ -5,6 +5,7 @@
 import { supabaseAdmin } from '../config/db.js';
 import redis from '../config/redis.js';
 import { logger } from '../utils/logger.js';
+import { invalidateProductCaches } from './products.controller.js';
 
 const QUEUE_CACHE_TTL = 15; // 15 seconds — warehouse queue needs near-real-time freshness
 const STATS_CACHE_TTL = 60; // 1 minute
@@ -130,9 +131,10 @@ export async function transitionOrderStatus(orderId, newStatus, updatedBy, { pro
     throw Object.assign(new Error(msg), { statusCode: 400 });
   }
 
-  // If dispatched → release reserved stock / confirm stock sale
+  // Dispatch converts the reserved quantity into a physical stock deduction.
   if (newStatus === 'dispatched') {
     await confirmStockSaleForOrder(orderId);
+    await invalidateProductCaches();
   }
 
   // Invalidate queue cache
@@ -161,16 +163,19 @@ export async function getWarehouseDailyStats() {
 // ─── HELPERS ──────────────────────────────────────────────────────────────────
 
 async function confirmStockSaleForOrder(orderId) {
-  const { data: items } = await supabaseAdmin
+  const { data: items, error: itemsError } = await supabaseAdmin
     .from('order_items')
     .select('product_id, quantity')
     .eq('order_id', orderId);
 
+  if (itemsError) throw itemsError;
+
   for (const item of items || []) {
-    await supabaseAdmin.rpc('confirm_stock_sale', {
+    const { error } = await supabaseAdmin.rpc('confirm_stock_sale', {
       p_product_id: item.product_id,
       p_quantity: item.quantity,
     });
+    if (error) throw error;
   }
 }
 

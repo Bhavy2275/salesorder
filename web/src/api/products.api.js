@@ -22,6 +22,8 @@ export function toProductForm(product) {
     price: product.retailer_price,
     gst: product.gst_percent,
     stock: product.stock_qty,
+    availableStock: product.available_qty ?? Math.max(0, (product.stock_qty || 0) - (product.reserved_qty || 0)),
+    reservedStock: product.reserved_qty || 0,
     hsn: product.hsn_code || '',
     logoUrl: product.images?.[0] || '',
     image: product.icon_emoji || '📦',

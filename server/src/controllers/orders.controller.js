@@ -15,6 +15,7 @@
 import { supabaseAdmin } from '../config/db.js';
 import { logger } from '../utils/logger.js';
 import { generatePDFInBackground } from './pdf.controller.js';
+import { invalidateProductCaches } from './products.controller.js';
 
 // ─── CREATE ORDER ─────────────────────────────────────────────────────────────
 
@@ -75,7 +76,7 @@ export async function createOrder(payload, salespersonId) {
   const productIds = items.map((i) => i.productId);
   const { data: products, error: prodError } = await supabaseAdmin
     .from('products')
-    .select('id, name, sku_code, stock_qty, reserved_qty, allow_backorder, retailer_price, distributor_price, wholesale_price, vip_price, gst_percent, unit')
+    .select('id, name, sku_code, hsn_code, stock_qty, reserved_qty, allow_backorder, retailer_price, distributor_price, wholesale_price, vip_price, gst_percent, unit')
     .in('id', productIds)
     .eq('is_active', true)
     .is('deleted_at', null);
@@ -119,6 +120,7 @@ export async function createOrder(payload, salespersonId) {
       product_id: item.productId,
       product_name: product.name,
       sku_code: product.sku_code,
+      hsn_code: product.hsn_code || null,
       quantity: item.quantity,
       unit: product.unit,
       unit_price: unitPrice,
@@ -164,9 +166,21 @@ export async function createOrder(payload, salespersonId) {
     throw orderError;
   }
 
+  // The order RPC reserves stock; clear cached catalogue availability now.
+  await invalidateProductCaches();
+
   logger.info(`Order ${order.order_number} placed for client ${client.business_name}`);
   generatePDFInBackground(order.id);
-  return order;
+  return {
+    ...order,
+    items: enrichedItems.map((item) => ({
+      ...item,
+      name: item.product_name,
+      hsn: item.hsn_code || '',
+      price: item.unit_price,
+      gst: item.gst_percent,
+    })),
+  };
 }
 
 // ─── CANCEL ORDER ─────────────────────────────────────────────────────────────
@@ -270,7 +284,7 @@ export async function getOrderDetail(orderId, salespersonId, role) {
         id, product_name, sku_code, quantity, unit,
         unit_price, gst_percent, gst_amount, discount_amount,
         line_total, free_qty, scheme_name,
-        product:product_id (id, images)
+        product:product_id (id, hsn_code, images)
       )
     `)
     .eq('id', orderId);

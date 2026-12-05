@@ -414,9 +414,9 @@ function enrichProduct(product, priceTier = 'retailer') {
   const availableQty = (product.stock_qty || 0) - (product.reserved_qty || 0);
 
   let stockStatus;
-  if (product.stock_qty <= 0) {
+  if (availableQty <= 0) {
     stockStatus = 'out_of_stock';
-  } else if (product.stock_qty <= product.low_stock_threshold) {
+  } else if (availableQty <= product.low_stock_threshold) {
     stockStatus = 'low_stock';
   } else {
     stockStatus = 'in_stock';
@@ -469,7 +469,7 @@ function buildCategoryTree(categories) {
  * Invalidate all product list caches (called after any mutation).
  * Uses Redis SCAN to avoid KEYS command in production.
  */
-async function invalidateProductCaches() {
+export async function invalidateProductCaches() {
   try {
     let cursor = '0';
     do {

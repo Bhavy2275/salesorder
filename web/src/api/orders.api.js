@@ -38,6 +38,7 @@ export function toOrderDetail(row) {
     items: (row.items || []).map((item) => ({
       ...item,
       name: item.product_name || item.name,
+      hsn: item.hsn_code || item.hsn || item.product?.hsn_code || '',
       sku: item.sku_code || item.sku,
       price: Number(item.unit_price ?? item.price ?? 0),
       gst: Number(item.gst_percent ?? item.gst ?? 0),

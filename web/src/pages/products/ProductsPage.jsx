@@ -220,8 +220,8 @@ export default function ProductsPage() {
         <div className="grid grid-cols-3 gap-2 sm:gap-4 mb-6">
           {[
             { label: 'Total SKUs',    value: products.length,                                color: 'bg-violet-50 text-violet-700' },
-            { label: 'Low Stock (<20)', value: products.filter((p) => p.stock < 20).length,  color: 'bg-amber-50 text-amber-700' },
-            { label: 'Out of Stock',  value: products.filter((p) => p.stock === 0).length,   color: 'bg-red-50 text-red-700' },
+            { label: 'Low Stock (<20)', value: products.filter((p) => p.availableStock < 20).length,  color: 'bg-amber-50 text-amber-700' },
+            { label: 'Out of Stock',  value: products.filter((p) => p.availableStock === 0).length,   color: 'bg-red-50 text-red-700' },
           ].map((s) => (
             <div key={s.label} className={`rounded-2xl p-3 sm:p-4 ${s.color} border border-white`}>
               <p className="text-2xl sm:text-3xl font-black">{s.value}</p>
@@ -253,7 +253,7 @@ export default function ProductsPage() {
                   <h2 className="font-semibold text-gray-900 break-words">{p.name}</h2>
                   <p className="text-xs text-gray-500 font-mono mt-1">{p.sku}</p>
                 </div>
-                <span className={`shrink-0 font-bold ${p.stock === 0 ? 'text-red-600' : p.stock < 20 ? 'text-amber-600' : 'text-green-600'}`}>{p.stock} <span className="text-xs font-normal text-gray-400">{p.unit}</span></span>
+                <span className={`shrink-0 font-bold ${p.availableStock === 0 ? 'text-red-600' : p.availableStock < 20 ? 'text-amber-600' : 'text-green-600'}`}>{p.availableStock} <span className="text-xs font-normal text-gray-400">available {p.unit}</span><span className="block text-right text-[10px] font-normal text-gray-400">{p.stock} physical · {p.reservedStock} reserved</span></span>
               </div>
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-3 text-sm">
                 <span className="bg-violet-50 text-violet-700 text-xs font-semibold px-2.5 py-1 rounded-full">{p.category}</span>
@@ -282,7 +282,7 @@ export default function ProductsPage() {
                 <th className="px-4 py-3 text-right text-xs font-semibold text-gray-500 uppercase tracking-wide">Price</th>
                 <th className="px-4 py-3 text-right text-xs font-semibold text-gray-500 uppercase tracking-wide">HSN</th>
                 <th className="px-4 py-3 text-right text-xs font-semibold text-gray-500 uppercase tracking-wide">GST</th>
-                <th className="px-4 py-3 text-center text-xs font-semibold text-gray-500 uppercase tracking-wide">Stock</th>
+                <th className="px-4 py-3 text-center text-xs font-semibold text-gray-500 uppercase tracking-wide">Available / Physical</th>
                 <th className="px-4 py-3"></th>
               </tr>
             </thead>
@@ -313,11 +313,12 @@ export default function ProductsPage() {
                   <td className="px-4 py-3 text-right font-mono text-xs text-gray-500">{p.hsn || '—'}</td>
                   <td className="px-4 py-3 text-right text-gray-500">{p.gst}%</td>
                   <td className="px-4 py-3 text-center">
-                    <span className={`font-bold text-base ${p.stock === 0 ? 'text-red-600' : p.stock < 20 ? 'text-amber-600' : 'text-green-600'}`}>
-                      {p.stock}
+                    <span className={`font-bold text-base ${p.availableStock === 0 ? 'text-red-600' : p.availableStock < 20 ? 'text-amber-600' : 'text-green-600'}`}>
+                      {p.availableStock}
                     </span>
-                    {p.stock < 20 && p.stock > 0 && <AlertTriangle size={11} className="inline ml-1 text-amber-500" />}
-                    <span className="text-xs text-gray-400 ml-1">{p.unit}</span>
+                    {p.availableStock < 20 && p.availableStock > 0 && <AlertTriangle size={11} className="inline ml-1 text-amber-500" />}
+                    <span className="text-xs text-gray-400 ml-1">available {p.unit}</span>
+                    <span className="block text-[10px] text-gray-400">{p.stock} physical · {p.reservedStock} reserved</span>
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-1 justify-end">

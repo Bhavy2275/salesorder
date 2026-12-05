@@ -11,6 +11,8 @@ const BUSINESS = {
 const money = (amount) =>
   `INR ${new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 }).format(Number(amount) || 0)}`;
 
+const itemHsn = (item) => item.hsn_code || item.hsn || item.product?.hsn_code || '';
+
 const getTotals = (order) => {
   const subtotal = (order.items || []).reduce(
     (sum, item) => sum + (Number(item.price) || 0) * (Number(item.quantity) || 0), 0,
@@ -53,7 +55,7 @@ export function downloadReceiptPdf(order) {
   const rows = items.map((item) => ({ item, nameLines: wrapName(item.name) }));
   const customerLines = (order.client?.address ? wrapName(order.client.address, 32).length * 3.5 : 0)
     + (order.client?.mobile ? 4 : 0) + (order.client?.alternate_mobile ? 4 : 0) + (order.client?.gstin ? 4 : 0);
-  const hsnLines = items.filter((item) => item.hsn).length * 3.5;
+  const hsnLines = items.filter(itemHsn).length * 3.5;
   const height = Math.max(150, 98 + customerLines + hsnLines + rows.reduce((sum, row) => sum + row.nameLines.length * 4 + 8, 0) + 44);
   const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: [58, height] });
   const center = (text, y, size = 8, bold = true) => {
@@ -94,7 +96,8 @@ export function downloadReceiptPdf(order) {
     pdf.text(nameLines, 3, y, { maxWidth: 52, lineHeightFactor: 1.1 });
     y += nameLines.length * 3.4;
     pdf.setFont('courier', 'bold');
-    if (item.hsn) { pdf.setFontSize(6); pdf.text(`HSN Number: ${item.hsn}`, 3, y); y += 3.5; pdf.setFontSize(7); }
+    const hsn = itemHsn(item);
+    if (hsn) { pdf.setFontSize(6); pdf.text(`HSN Number: ${hsn}`, 3, y); y += 3.5; pdf.setFontSize(7); }
     pdf.text(`${item.quantity} ${item.unit || ''} x ${money(item.price)}`, 3, y);
     pdf.text(money(item.price * item.quantity), 55, y, { align: 'right' });
     y += 6;
@@ -129,7 +132,7 @@ export function printReceipt(order) {
   const itemRows = (order.items || []).map((item) => `
     <section class="item">
       <div class="name">${escapeHtml(item.name)}</div>
-      ${item.hsn ? `<div class="muted">HSN Number: ${escapeHtml(item.hsn)}</div>` : ''}
+      ${itemHsn(item) ? `<div class="muted">HSN Number: ${escapeHtml(itemHsn(item))}</div>` : ''}
       <div class="row"><span>${escapeHtml(item.quantity)} ${escapeHtml(item.unit || '')} × ${escapeHtml(money(item.price))}</span><span>${escapeHtml(money(item.price * item.quantity))}</span></div>
     </section>`).join('');
   const html = `<!doctype html><html><head><meta charset="utf-8"><title>Receipt #${escapeHtml(order.order_number)}</title>
