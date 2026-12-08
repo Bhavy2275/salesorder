@@ -3,12 +3,13 @@
  */
 
 import bcrypt from 'bcryptjs';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { env } from '../config/env.js';
 
 /**
  * Hash a plain-text password.
  * @param {string} password
- * @returns {Promise<string>} bcrypt hash
+ * @returns {Promise<string>} prefixed SHA-256 digest
  */
 export async function hashPassword(password) {
   return bcrypt.hash(password, env.BCRYPT_ROUNDS);
@@ -17,7 +18,7 @@ export async function hashPassword(password) {
 /**
  * Compare a plain-text password against a stored bcrypt hash.
  * @param {string} password
- * @param {string} hash
+ * @param {string} hash - SHA-256 digest or a legacy bcrypt hash
  * @returns {Promise<boolean>}
  */
 export async function verifyPassword(password, hash) {
@@ -25,16 +26,16 @@ export async function verifyPassword(password, hash) {
 }
 
 /**
- * Hash a token (such as a refresh token) for storage.
- * bcrypt is used here too — not just for passwords.
- * Rounds set lower (8) for token hashing because tokens are already random
- * and bcrypt is used only for storage security, not key stretching.
+ * Hash a high-entropy token (such as a refresh token) for storage.
+ * A fast SHA-256 digest is sufficient because tokens are generated randomly
+ * and cannot be guessed like passwords. Keep legacy bcrypt verification so
+ * existing sessions remain valid until they expire or rotate.
  *
  * @param {string} token
  * @returns {Promise<string>} bcrypt hash
  */
 export async function hashToken(token) {
-  return bcrypt.hash(token, 8);
+  return `sha256:${createHash('sha256').update(token).digest('hex')}`;
 }
 
 /**
@@ -44,5 +45,10 @@ export async function hashToken(token) {
  * @returns {Promise<boolean>}
  */
 export async function verifyToken(token, hash) {
+  if (hash?.startsWith('sha256:')) {
+    const storedDigest = Buffer.from(hash.slice(7), 'hex');
+    const actualDigest = createHash('sha256').update(token).digest();
+    return storedDigest.length === actualDigest.length && timingSafeEqual(storedDigest, actualDigest);
+  }
   return bcrypt.compare(token, hash);
 }

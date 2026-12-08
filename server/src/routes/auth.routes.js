@@ -11,6 +11,7 @@
  */
 
 import express from 'express';
+import { performance } from 'node:perf_hooks';
 import { z } from 'zod';
 import { supabaseAdmin } from '../config/db.js';
 import redis, { RedisKeys } from '../config/redis.js';
@@ -156,6 +157,7 @@ async function incrementFailedAttempts(userId) {
 // POST /api/auth/login
 // ═══════════════════════════════════════════════
 router.post('/login', loginLimiter, async (req, res, next) => {
+  const loginStartedAt = performance.now();
   try {
     // ── 1. Validate input ─────────────────────────────────────────────────────
     const parsed = loginSchema.safeParse(req.body);
@@ -165,7 +167,9 @@ router.post('/login', loginLimiter, async (req, res, next) => {
     const { identifier, password, deviceId, platform } = parsed.data;
 
     // ── 2. Find user ──────────────────────────────────────────────────────────
+    const lookupStartedAt = performance.now();
     const user = await findUserByIdentifier(identifier);
+    const lookupMs = performance.now() - lookupStartedAt;
     if (!user) {
       // Return generic message to prevent user enumeration
       return send401(res, { error: 'Invalid credentials.' });
@@ -186,7 +190,9 @@ router.post('/login', loginLimiter, async (req, res, next) => {
     }
 
     // ── 4. Verify password ────────────────────────────────────────────────────
+    const passwordStartedAt = performance.now();
     const passwordValid = await verifyPassword(password, user.password_hash);
+    const passwordMs = performance.now() - passwordStartedAt;
     if (!passwordValid) {
       const attempts = await incrementFailedAttempts(user.id);
       const remaining = env.MAX_FAILED_LOGIN_ATTEMPTS - attempts;
@@ -203,20 +209,46 @@ router.post('/login', loginLimiter, async (req, res, next) => {
     const { token: accessToken, jti: accessJti, expiresAt: accessExpiresAt } = generateAccessToken(user);
     const { token: refreshToken, family, expiresAt: refreshExpiresAt } = generateRefreshToken(user.id);
 
-    // ── 7. Store refresh token hash in Redis ──────────────────────────────────
-    // Key: rt:{userId}:{family}
-    // Value: bcrypt hash of the refresh token
-    // TTL: 7 days (matches JWT expiry)
+    // ── 7. Store refresh token hash ───────────────────────────────────────────
+    // Redis sessions use rt:{userId}:{family}; database sessions share the
+    // user update below. Token digests are fast SHA-256 hashes.
+    const refreshHashStartedAt = performance.now();
     const refreshTokenHash = await hashToken(refreshToken);
-    // Reset failed attempts and record activity in one DB round trip while
-    // persisting the refresh session independently.
-    await Promise.all([
-      storeRefreshHash(user.id, family, refreshTokenHash),
-      supabaseAdmin
+    const refreshHashMs = performance.now() - refreshHashStartedAt;
+    // Reset failed attempts and record activity alongside the session update
+    // when database sessions are enabled.
+    const lastLoginAt = new Date().toISOString();
+    const persistStartedAt = performance.now();
+    if (useDatabaseSessions) {
+      const { error } = await supabaseAdmin
         .from('users')
-        .update({ failed_login_attempts: 0, locked_until: null, last_login_at: new Date().toISOString() })
-        .eq('id', user.id),
-    ]);
+        .update({
+          refresh_token_hash: refreshTokenHash,
+          failed_login_attempts: 0,
+          locked_until: null,
+          last_login_at: lastLoginAt,
+        })
+        .eq('id', user.id);
+      if (error) throw error;
+    } else {
+      const [, { error }] = await Promise.all([
+        storeRefreshHash(user.id, family, refreshTokenHash),
+        supabaseAdmin
+          .from('users')
+          .update({ failed_login_attempts: 0, locked_until: null, last_login_at: lastLoginAt })
+          .eq('id', user.id),
+      ]);
+      if (error) throw error;
+    }
+    const persistMs = performance.now() - persistStartedAt;
+    logger.info('Auth login timing', {
+      lookupMs: Math.round(lookupMs),
+      passwordMs: Math.round(passwordMs),
+      refreshHashMs: Math.round(refreshHashMs),
+      persistMs: Math.round(persistMs),
+      totalMs: Math.round(performance.now() - loginStartedAt),
+    });
+    res.setHeader('Server-Timing', `user_lookup;dur=${lookupMs.toFixed(1)}, password_verify;dur=${passwordMs.toFixed(1)}, refresh_hash;dur=${refreshHashMs.toFixed(1)}, session_persist;dur=${persistMs.toFixed(1)}`);
 
     // ── 9. Set refresh token in HttpOnly cookie (web) ─────────────────────────
     setRefreshCookie(res, refreshToken, refreshExpiresAt);

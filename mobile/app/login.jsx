@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { router } from 'expo-router';
@@ -12,20 +12,33 @@ export default function LoginRoute() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
+  useEffect(() => {
+    const controller = new AbortController();
+    axios.get(`${API_BASE}/health`, { timeout: 20000, signal: controller.signal }).catch(() => {});
+    return () => controller.abort();
+  }, []);
+
   const signIn = async () => {
     setBusy(true);
     setError('');
+    const startedAt = Date.now();
     try {
-      const { data } = await axios.post(
+      const response = await axios.post(
         `${API_BASE}/api/auth/login`,
         { identifier: identifier.trim(), password, platform: Platform.OS },
         { timeout: 20000 },
       );
+      const { data } = response;
+      const responseAt = Date.now();
       await Promise.all([
         SecureStore.setItemAsync('accessToken', data.data.accessToken),
         SecureStore.setItemAsync('refreshToken', data.data.refreshToken),
-        SecureStore.setItemAsync('currentUser', JSON.stringify(data.data.user)),
       ]);
+      if (__DEV__) {
+        console.info(`[login] API ${responseAt - startedAt}ms; token storage ${Date.now() - responseAt}ms`, {
+          serverTiming: response.headers['server-timing'],
+        });
+      }
       router.replace('/catalogue');
     } catch (err) {
       const apiError = err.response?.data?.error ?? err.response?.data?.message;
