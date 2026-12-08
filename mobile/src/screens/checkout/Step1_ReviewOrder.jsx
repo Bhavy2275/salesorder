@@ -10,7 +10,7 @@
 
 import React, { useCallback } from 'react';
 import {
-  View, Text, FlatList, Pressable, StyleSheet,
+  View, Text, TextInput, FlatList, Pressable, StyleSheet,
   Alert, Platform,
 } from 'react-native';
 import { Image } from 'expo-image';
@@ -20,10 +20,11 @@ import QuantityStepper from '../../components/catalogue/QuantityStepper';
 
 const PLACEHOLDER = 'https://via.placeholder.com/80x80/EDE9FE/7C3AED?text=•';
 
-export default function Step1_ReviewOrder({ totals, onProceed }) {
+export default function Step1_ReviewOrder({ totals, finalAmount, onFinalAmountChange, onProceed }) {
   const items = useCartStore((s) => s.items);
   const removeFromCart = useCartStore((s) => s.removeFromCart);
   const setQuantity = useCartStore((s) => s.setQuantity);
+  const setFreeQuantity = useCartStore((s) => s.setFreeQuantity);
 
   const formatPrice = (p) =>
     new Intl.NumberFormat('en-IN', {
@@ -82,6 +83,26 @@ export default function Step1_ReviewOrder({ totals, onProceed }) {
           {formatPrice(item.unit_price)} / {item.unit}
           {item.gst_percent > 0 ? ` +${item.gst_percent}% GST` : ''}
         </Text>
+        <View style={styles.freeUnitsRow}>
+          <Text style={styles.freeUnitsLabel}>Free units</Text>
+          <Pressable
+            onPress={() => setFreeQuantity(item.productId, Math.max(0, item.free_qty - 1))}
+            disabled={!item.free_qty}
+            style={[styles.freeUnitsButton, !item.free_qty && styles.freeUnitsButtonDisabled]}
+            accessibilityLabel={`Remove a free ${item.unit}`}
+          >
+            <Ionicons name="remove" size={15} color="#047857" />
+          </Pressable>
+          <Text style={styles.freeUnitsCount}>{item.free_qty || 0}</Text>
+          <Pressable
+            onPress={() => setFreeQuantity(item.productId, (item.free_qty || 0) + 1)}
+            disabled={!item.allow_backorder && item.quantity + (item.free_qty || 0) >= item.stock_qty}
+            style={[styles.freeUnitsButton, !item.allow_backorder && item.quantity + (item.free_qty || 0) >= item.stock_qty && styles.freeUnitsButtonDisabled]}
+            accessibilityLabel={`Add a free ${item.unit}`}
+          >
+            <Ionicons name="add" size={15} color="#047857" />
+          </Pressable>
+        </View>
       </View>
 
       {/* Right: stepper + line total + remove */}
@@ -98,7 +119,7 @@ export default function Step1_ReviewOrder({ totals, onProceed }) {
           quantity={item.quantity}
           onAdd={() => setQuantity(item.productId, item.quantity + 1)}
           onRemove={() => setQuantity(item.productId, item.quantity - 1)}
-          maxQty={item.allow_backorder ? undefined : item.stock_qty}
+          maxQty={item.allow_backorder ? undefined : Math.max(0, item.stock_qty - (item.free_qty || 0))}
           size="sm"
         />
 
@@ -107,9 +128,14 @@ export default function Step1_ReviewOrder({ totals, onProceed }) {
         </Text>
       </View>
     </View>
-  ), [handleRemove, setQuantity]);
+  ), [handleRemove, setQuantity, setFreeQuantity]);
 
   const isEmpty = items.length === 0;
+  const parsedFinalAmount = Number(finalAmount);
+  const finalAmountValid = finalAmount.trim() !== ''
+    && Number.isFinite(parsedFinalAmount)
+    && parsedFinalAmount >= 0
+    && parsedFinalAmount <= totals.grand_total;
 
   return (
     <View style={styles.container}>
@@ -128,20 +154,21 @@ export default function Step1_ReviewOrder({ totals, onProceed }) {
             contentContainerStyle={styles.list}
             showsVerticalScrollIndicator={false}
             ListFooterComponent={
-              <PricingBreakdown totals={totals} formatPrice={formatPrice} />
+              <PricingBreakdown totals={totals} finalAmount={finalAmount} onFinalAmountChange={onFinalAmountChange} formatPrice={formatPrice} />
             }
           />
 
           <View style={styles.footer}>
             <View>
               <Text style={styles.footerLabel}>Grand Total (incl. GST)</Text>
-              <Text style={styles.footerTotal}>{formatPrice(totals.grand_total)}</Text>
+              <Text style={styles.footerTotal}>{formatPrice(Number(finalAmount) || 0)}</Text>
             </View>
             <Pressable
               onPress={onProceed}
-              disabled={isEmpty}
+              disabled={isEmpty || !finalAmountValid}
               style={({ pressed }) => [
                 styles.proceedBtn,
+                (isEmpty || !finalAmountValid) && styles.proceedBtnDisabled,
                 pressed && styles.proceedBtnPressed,
               ]}
             >
@@ -155,7 +182,7 @@ export default function Step1_ReviewOrder({ totals, onProceed }) {
   );
 }
 
-function PricingBreakdown({ totals, formatPrice }) {
+function PricingBreakdown({ totals, finalAmount, onFinalAmountChange, formatPrice }) {
   return (
     <View style={styles.pricingCard}>
       <Text style={styles.pricingTitle}>Order Summary</Text>
@@ -171,11 +198,38 @@ function PricingBreakdown({ totals, formatPrice }) {
         />
       )}
 
+      {Number(finalAmount) < totals.grand_total && (
+        <Row
+          label="Additional discount"
+          value={`-${formatPrice(totals.grand_total - Number(finalAmount || 0))}`}
+          valueStyle={{ color: '#10B981', fontWeight: '700' }}
+        />
+      )}
+
+      <View style={styles.finalAmountRow}>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.priceLabel}>Final bill amount</Text>
+          <Text style={styles.finalAmountHint}>You can reduce the total for this sale</Text>
+        </View>
+        <TextInput
+          value={finalAmount}
+          onChangeText={onFinalAmountChange}
+          keyboardType="decimal-pad"
+          returnKeyType="done"
+          accessibilityLabel="Final bill amount in rupees"
+          style={styles.finalAmountInput}
+          placeholder="0"
+        />
+      </View>
+      {Number(finalAmount) > totals.grand_total && (
+        <Text style={styles.finalAmountError}>Final amount cannot exceed the calculated total.</Text>
+      )}
+
       <View style={styles.divider} />
 
       <Row
         label="Grand Total"
-        value={formatPrice(totals.grand_total)}
+        value={formatPrice(Number(finalAmount) || 0)}
         labelStyle={{ fontWeight: '700', fontSize: 15, color: '#111827' }}
         valueStyle={{ fontWeight: '900', fontSize: 18, color: '#111827' }}
       />
@@ -237,6 +291,11 @@ const styles = StyleSheet.create({
   schemeBadgeText: { fontSize: 10, color: '#7C3AED', fontWeight: '600' },
   freeQtyNote: { fontSize: 10, color: '#10B981', fontWeight: '600', marginTop: 3 },
   unitPrice: { fontSize: 11, color: '#6B7280', marginTop: 4 },
+  freeUnitsRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 8 },
+  freeUnitsLabel: { fontSize: 11, color: '#047857', fontWeight: '700', marginRight: 2 },
+  freeUnitsButton: { width: 24, height: 24, borderRadius: 7, backgroundColor: '#D1FAE5', alignItems: 'center', justifyContent: 'center' },
+  freeUnitsButtonDisabled: { opacity: 0.4 },
+  freeUnitsCount: { minWidth: 16, textAlign: 'center', color: '#065F46', fontSize: 12, fontWeight: '800' },
 
   itemRight: {
     alignItems: 'flex-end',
@@ -276,6 +335,10 @@ const styles = StyleSheet.create({
   },
   priceLabel: { fontSize: 13, color: '#6B7280' },
   priceValue: { fontSize: 14, fontWeight: '600', color: '#374151' },
+  finalAmountRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginTop: 14 },
+  finalAmountHint: { fontSize: 11, color: '#9CA3AF', marginTop: 3 },
+  finalAmountInput: { minWidth: 112, paddingHorizontal: 12, paddingVertical: 9, borderWidth: 1, borderColor: '#C4B5FD', borderRadius: 10, color: '#111827', textAlign: 'right', fontSize: 16, fontWeight: '800' },
+  finalAmountError: { color: '#B91C1C', fontSize: 11, textAlign: 'right', marginTop: 6 },
   divider: { height: 1, backgroundColor: '#F3F4F6', marginVertical: 8 },
   taxNote: { fontSize: 10, color: '#9CA3AF', marginTop: 10 },
 
@@ -301,6 +364,7 @@ const styles = StyleSheet.create({
     borderRadius: 14,
   },
   proceedBtnPressed: { opacity: 0.85 },
+  proceedBtnDisabled: { opacity: 0.5 },
   proceedBtnText: { color: '#fff', fontWeight: '800', fontSize: 16 },
 
   emptyState: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 40 },

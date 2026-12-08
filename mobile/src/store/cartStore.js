@@ -43,12 +43,7 @@ function calculateFreeQty(quantity, scheme) {
  * Calculate the line-level discount for a cart item.
  */
 function calculateLineDiscount(item) {
-  if (!item.scheme_id) return 0;
-
-  if (item.free_qty > 0) {
-    // Value of free items is the discount
-    return item.free_qty * item.unit_price;
-  }
+  if (!item.scheme_id || item.quantity <= 0) return 0;
 
   if (item.scheme?.discount_percent) {
     return (item.unit_price * item.quantity * item.scheme.discount_percent) / 100;
@@ -119,7 +114,7 @@ export const useCartStore = create(
           const updated = [...items];
           const item = { ...updated[existingIndex] };
           item.quantity = item.quantity + qty;
-          item.free_qty = calculateFreeQty(item.quantity, item.scheme);
+          if (!item.manual_free_qty) item.free_qty = calculateFreeQty(item.quantity, item.scheme);
           updated[existingIndex] = item;
           set({ items: updated });
         } else {
@@ -134,15 +129,45 @@ export const useCartStore = create(
             gst_percent: product.gst_percent,
             quantity: qty,
             free_qty: calculateFreeQty(qty, product.scheme),
+            manual_free_qty: false,
             scheme_id: product.scheme?.id || null,
             scheme_name: product.scheme?.name || null,
             scheme: product.scheme || null,
             image_url: product.images?.[0] || null,
-            stock_qty: product.stock_qty,
+            stock_qty: product.available_qty ?? Math.max(0, (product.stock_qty || 0) - (product.reserved_qty || 0)),
             allow_backorder: product.allow_backorder,
           };
           set({ items: [...items, newItem] });
         }
+      },
+
+      addFreeToCart: (product) => {
+        const { items } = get();
+        const existing = items.find((item) => item.productId === product.id);
+        if (existing) {
+          set({ items: items.map((item) => item.productId === product.id
+            ? { ...item, free_qty: item.free_qty + 1, manual_free_qty: true, scheme_name: 'Salesperson deal' }
+            : item) });
+          return;
+        }
+        set({ items: [...items, {
+          productId: product.id,
+          name: product.name,
+          sku_code: product.sku_code,
+          unit: product.unit,
+          unit_price: product.effective_price,
+          mrp: product.mrp,
+          gst_percent: product.gst_percent,
+          quantity: 0,
+          free_qty: 1,
+          manual_free_qty: true,
+          scheme_id: null,
+          scheme_name: 'Salesperson deal',
+          scheme: null,
+          image_url: product.images?.[0] || null,
+          stock_qty: product.available_qty ?? Math.max(0, (product.stock_qty || 0) - (product.reserved_qty || 0)),
+          allow_backorder: product.allow_backorder,
+        }] });
       },
 
       /**
@@ -153,7 +178,10 @@ export const useCartStore = create(
         const { items } = get();
 
         if (qty <= 0) {
-          set({ items: items.filter((i) => i.productId !== productId) });
+          const item = items.find((entry) => entry.productId === productId);
+          set({ items: item?.manual_free_qty && item.free_qty > 0
+            ? items.map((entry) => entry.productId === productId ? { ...entry, quantity: 0 } : entry)
+            : items.filter((i) => i.productId !== productId) });
           return;
         }
 
@@ -162,11 +190,23 @@ export const useCartStore = create(
           return {
             ...item,
             quantity: qty,
-            free_qty: calculateFreeQty(qty, item.scheme),
+            free_qty: item.manual_free_qty ? item.free_qty : calculateFreeQty(qty, item.scheme),
           };
         });
 
         set({ items: updated });
+      },
+
+      setFreeQuantity: (productId, freeQty) => {
+        const qty = Math.max(0, Math.floor(Number(freeQty) || 0));
+        set({ items: get().items.map((item) => item.productId === productId
+          ? {
+            ...item,
+            free_qty: qty,
+            manual_free_qty: true,
+            scheme_name: qty > 0 ? 'Salesperson deal' : item.scheme_name,
+          }
+          : item) });
       },
 
       /** Remove a product from cart entirely. */

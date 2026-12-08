@@ -127,7 +127,7 @@ export default function OrderSuccessScreen({ order, onDone, onViewOrder, printer
                 </View>
               )}
 
-              {order.grand_total && (
+              {order.grand_total != null && (
                 <View style={styles.orderRow}>
                   <Text style={styles.orderRowLabel}>Order Total</Text>
                   <Text style={[styles.orderRowValue, { color: '#111827', fontWeight: '800' }]}>

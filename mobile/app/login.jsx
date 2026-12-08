@@ -16,10 +16,16 @@ export default function LoginRoute() {
     setBusy(true);
     setError('');
     try {
-      const { data } = await axios.post(`${API_BASE}/api/auth/login`, { identifier: identifier.trim(), password, platform: Platform.OS });
-      await SecureStore.setItemAsync('accessToken', data.data.accessToken);
-      await SecureStore.setItemAsync('refreshToken', data.data.refreshToken);
-      await SecureStore.setItemAsync('currentUser', JSON.stringify(data.data.user));
+      const { data } = await axios.post(
+        `${API_BASE}/api/auth/login`,
+        { identifier: identifier.trim(), password, platform: Platform.OS },
+        { timeout: 20000 },
+      );
+      await Promise.all([
+        SecureStore.setItemAsync('accessToken', data.data.accessToken),
+        SecureStore.setItemAsync('refreshToken', data.data.refreshToken),
+        SecureStore.setItemAsync('currentUser', JSON.stringify(data.data.user)),
+      ]);
       router.replace('/catalogue');
     } catch (err) {
       const apiError = err.response?.data?.error ?? err.response?.data?.message;

@@ -14,7 +14,7 @@
  * The hook owns the entire checkout session; screens are purely presentational.
  */
 
-import { useState, useCallback, useRef } from 'react';
+import { useState, useCallback, useRef, useEffect } from 'react';
 import { createOrder, sendOTP, verifyOTP } from '../api/orders.api';
 import { useCartStore } from '../store/cartStore';
 import { printConfirmedOrder } from '../services/printer.service';
@@ -38,9 +38,16 @@ export function useCheckout() {
 
   const cartItems = useCartStore((s) => s.items);
   const getCartTotals = useCartStore((s) => s.getCartTotals);
+  const cartTotals = getCartTotals();
+  const [finalAmount, setFinalAmount] = useState(String(cartTotals.grand_total));
+  const finalAmountEdited = useRef(false);
   const clearCart = useCartStore((s) => s.clearCart);
   const clientId = useCartStore((s) => s.clientId);
   const localDraftId = useRef(`draft_${Date.now()}_${Math.random().toString(36).slice(2)}`);
+
+  useEffect(() => {
+    if (!finalAmountEdited.current) setFinalAmount(String(cartTotals.grand_total));
+  }, [cartTotals.grand_total]);
 
   const printOrder = useCallback(async (confirmedOrder) => {
     setPrinterStatus('printing');
@@ -70,7 +77,9 @@ export function useCheckout() {
           schemeId: item.scheme_id,
           schemeName: item.scheme_name,
           freeQty: item.free_qty,
-          discountAmount: 0,
+          discountAmount: item.quantity > 0 && item.scheme?.discount_percent
+              ? (item.unit_price * item.quantity * item.scheme.discount_percent) / 100
+              : item.quantity > 0 ? item.scheme?.discount_flat || 0 : 0,
         })),
         deliveryAddress: deliveryDetails.deliveryAddress,
         deliveryDate: deliveryDetails.deliveryDate,
@@ -78,6 +87,7 @@ export function useCheckout() {
         notes: deliveryDetails.notes,
         localDraftId: localDraftId.current,
         createdOffline: false,
+        finalAmount: Number(finalAmount),
       };
 
       const createdOrder = await createOrder(orderPayload);
@@ -91,7 +101,7 @@ export function useCheckout() {
     } finally {
       setIsLoading(false);
     }
-  }, [cartItems]);
+  }, [cartItems, finalAmount]);
 
   // ─── Send / Resend OTP ────────────────────────────────────────────────────
   const triggerSendOTP = useCallback(async (orderId, channel = 'sms') => {
@@ -163,7 +173,12 @@ export function useCheckout() {
 
     // Cart snapshot
     cartItems,
-    cartTotals: getCartTotals(),
+    cartTotals,
+    finalAmount,
+    setFinalAmount: (value) => {
+      finalAmountEdited.current = true;
+      setFinalAmount(value);
+    },
 
     // Actions
     submitOrder,

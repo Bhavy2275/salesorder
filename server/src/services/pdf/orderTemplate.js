@@ -37,15 +37,15 @@ export function buildOrderPDF(order) {
     const freeRow = item.free_qty > 0
       ? `<tr class="free-row">
            <td>${i + 1}a</td>
-           <td colspan="4" style="color:#059669;font-style:italic;">
-             🎁 Free items — ${item.scheme_name || 'Scheme'}: +${item.free_qty} ${item.unit}(s)
+           <td colspan="4" style="color:#000;font-style:italic;">
+             Free items — ${item.scheme_name || 'Scheme'}: +${item.free_qty} ${item.unit}(s)
            </td>
-           <td colspan="3" style="color:#059669;font-weight:700;">FREE</td>
+           <td colspan="3" style="color:#000;font-weight:700;">FREE</td>
          </tr>`
       : '';
 
     return `
-      <tr>
+      ${Number(item.quantity) > 0 ? `<tr>
         <td>${i + 1}</td>
         <td>
           <div class="product-name">${item.product_name}</div>
@@ -58,7 +58,7 @@ export function buildOrderPDF(order) {
         <td class="right">${fmt(item.gst_amount)}</td>
         <td class="right">${item.discount_amount > 0 ? fmt(item.discount_amount) : '—'}</td>
         <td class="right bold">${fmt(item.line_total)}</td>
-      </tr>
+      </tr>` : ''}
       ${freeRow}
     `;
   }).join('');
@@ -256,6 +256,13 @@ export function buildOrderPDF(order) {
     .footer-right { text-align: right; }
     .footer-generated { font-size: 9px; color: #D1D5DB; }
     .footer-brand { font-size: 11px; font-weight: 800; color: #7C3AED; }
+
+    /* Bills print in monochrome with legible black text throughout. */
+    * { color: #000 !important; background-color: #fff !important; }
+    .header, .sig-line, .footer, .totals-box, .info-box, .note-box,
+    table, thead th, tbody tr, tbody td, .status-pill {
+      border-color: #000 !important;
+    }
   </style>
 </head>
 <body>

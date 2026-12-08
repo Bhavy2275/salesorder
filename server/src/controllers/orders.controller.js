@@ -37,6 +37,7 @@ export async function createOrder(payload, salespersonId) {
     notes,
     localDraftId,     // WatermelonDB local ID for dedup
     createdOffline,
+    finalAmount: requestedFinalAmount,
     managerId,
   } = payload;
 
@@ -96,10 +97,11 @@ export async function createOrder(payload, salespersonId) {
       );
     }
 
+    const requestedUnits = item.quantity + (item.freeQty || 0);
     const available = product.stock_qty - product.reserved_qty;
-    if (!product.allow_backorder && available < item.quantity) {
+    if (!product.allow_backorder && available < requestedUnits) {
       throw Object.assign(
-        new Error(`Insufficient stock for "${product.name}". Available: ${available}, Requested: ${item.quantity}`),
+        new Error(`Insufficient stock for "${product.name}". Available: ${available}, Requested: ${requestedUnits} including free units`),
         { statusCode: 409 }
       );
     }
@@ -137,14 +139,22 @@ export async function createOrder(payload, salespersonId) {
   // ── 4. Compute order totals ────────────────────────────────────────────────
   const subtotal = enrichedItems.reduce((s, i) => s + (i.unit_price * i.quantity), 0);
   const totalGst = enrichedItems.reduce((s, i) => s + i.gst_amount, 0);
-  const discountAmount = enrichedItems.reduce((s, i) => s + i.discount_amount, 0);
-  const grandTotal = subtotal + totalGst - discountAmount;
+  const lineDiscounts = enrichedItems.reduce((s, i) => s + i.discount_amount, 0);
+  const calculatedTotal = subtotal + totalGst - lineDiscounts;
+  const grandTotal = requestedFinalAmount == null ? calculatedTotal : Math.round(requestedFinalAmount * 100) / 100;
+  if (grandTotal > calculatedTotal) {
+    throw Object.assign(new Error('Final bill amount cannot exceed the calculated order total.'), { statusCode: 400 });
+  }
+  // Keep the order-level discount and payable total consistent with the amount
+  // chosen by the salesperson; retain each item's own scheme discount snapshot.
+  const discountAmount = subtotal + totalGst - grandTotal;
 
   // ── 5. Create order + items in a single transaction ───────────────────────
   // Supabase doesn't expose raw transactions via JS client,
   // so we use a DB function for atomicity
+  const hasFreeUnits = enrichedItems.some((item) => item.free_qty > 0);
   const { data: order, error: orderError } = await supabaseAdmin
-    .rpc('create_order_with_items', {
+    .rpc(hasFreeUnits ? 'create_order_with_free_units' : 'create_order_with_items', {
       p_salesperson_id: salespersonId,
       p_client_id: clientId,
       p_manager_id: managerId || null,
@@ -163,6 +173,12 @@ export async function createOrder(payload, salespersonId) {
 
   if (orderError) {
     logger.error('create_order_with_items RPC error:', orderError);
+    if (hasFreeUnits && orderError.code === 'PGRST202' && /create_order_with_free_units/i.test(orderError.message || '')) {
+      throw Object.assign(
+        new Error('Free-item deals are not enabled in the database yet. Apply Supabase migration 022_reserve_free_order_units.sql and reload the API schema, then retry this order.'),
+        { statusCode: 503, code: 'FREE_UNITS_MIGRATION_REQUIRED' },
+      );
+    }
     throw orderError;
   }
 
@@ -225,6 +241,73 @@ export async function cancelOrder(orderId, actorId, reason, cancelledBy, actorRo
 
   logger.info(`Order ${order.order_number} cancelled. Reason: ${reason}`);
   return { orderId, status: 'cancelled' };
+}
+
+// Update the deal amount on an order while it is still waiting to be picked.
+export async function updateOrderFinalAmount(orderId, amount, actorId, actorRole = 'salesperson') {
+  const { data: order, error } = await supabaseAdmin
+    .from('orders')
+    .select('id, order_number, salesperson_id, client_id, status, subtotal, total_gst, grand_total')
+    .eq('id', orderId)
+    .maybeSingle();
+
+  if (error) throw error;
+  if (!order) throw Object.assign(new Error('Order not found.'), { statusCode: 404 });
+  if (order.salesperson_id !== actorId && !['manager', 'admin'].includes(actorRole)) {
+    throw Object.assign(new Error('Not authorised to modify this order.'), { statusCode: 403 });
+  }
+  if (order.status !== 'placed') {
+    throw Object.assign(new Error('This deal can only be changed before warehouse picking starts.'), { statusCode: 409 });
+  }
+
+  const finalAmount = Math.round(amount * 100) / 100;
+  const maximum = Math.round((Number(order.subtotal) + Number(order.total_gst)) * 100) / 100;
+  if (finalAmount < 0 || finalAmount > maximum) {
+    throw Object.assign(new Error(`Final amount must be between ₹0 and ₹${maximum.toFixed(2)}.`), { statusCode: 400 });
+  }
+
+  let { data: updated, error: updateError } = await supabaseAdmin
+    .rpc('update_order_final_amount', { p_order_id: orderId, p_final_amount: finalAmount });
+
+  // A newly deployed RPC can be temporarily absent from PostgREST's schema
+  // cache. Keep deal editing available during that window with a guarded
+  // update; the migration RPC remains the atomic path once it is visible.
+  const rpcMissing = updateError?.code === 'PGRST202'
+    || /could not find the function .*schema cache/i.test(updateError?.message || '');
+  if (rpcMissing) {
+    logger.warn('Order deal update RPC is not in the schema cache; using guarded update fallback.');
+    const fallback = await supabaseAdmin
+      .from('orders')
+      .update({ grand_total: finalAmount, discount_amount: maximum - finalAmount })
+      .eq('id', orderId)
+      .eq('status', 'placed')
+      .select('id, order_number, grand_total, discount_amount')
+      .maybeSingle();
+    if (fallback.error) throw fallback.error;
+    updated = fallback.data;
+
+    if (updated) {
+      const { data: client, error: clientReadError } = await supabaseAdmin
+        .from('clients').select('total_revenue').eq('id', order.client_id).single();
+      if (clientReadError) throw clientReadError;
+      const revenueDelta = finalAmount - Number(order.grand_total);
+      const { error: clientUpdateError } = await supabaseAdmin
+        .from('clients')
+        .update({ total_revenue: Math.max(0, Number(client.total_revenue) + revenueDelta) })
+        .eq('id', order.client_id);
+      if (clientUpdateError) throw clientUpdateError;
+    }
+  } else if (updateError) {
+    throw updateError;
+  }
+
+  if (!updated) {
+    throw Object.assign(new Error('Warehouse picking started before the deal could be saved.'), { statusCode: 409 });
+  }
+
+  generatePDFInBackground(orderId);
+  logger.info(`Order ${order.order_number} deal updated by user ${actorId}.`);
+  return updated;
 }
 
 // ─── GET ORDER LIST ───────────────────────────────────────────────────────────

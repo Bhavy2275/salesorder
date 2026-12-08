@@ -17,6 +17,7 @@ import {
   cancelOrder,
   getOrderList,
   getOrderDetail,
+  updateOrderFinalAmount,
 } from '../controllers/orders.controller.js';
 import { sendSuccess, send400, send404 } from '../utils/response.js';
 
@@ -27,13 +28,16 @@ router.use(authenticate);
 
 const orderItemSchema = z.object({
   productId: z.string().uuid(),
-  quantity: z.coerce.number().int().positive(),
+  quantity: z.coerce.number().int().min(0),
   unitPrice: z.coerce.number().positive(),       // Sent for reference; server re-prices
   gstPercent: z.coerce.number().min(0).max(28),
   schemeId: z.string().uuid().optional().nullable(),
   schemeName: z.string().optional().nullable(),
   freeQty: z.coerce.number().int().min(0).default(0),
   discountAmount: z.coerce.number().min(0).default(0),
+}).refine((item) => item.quantity + item.freeQty > 0, {
+  message: 'Add at least one paid or free unit.',
+  path: ['quantity'],
 });
 
 const createOrderSchema = z.object({
@@ -50,6 +54,7 @@ const createOrderSchema = z.object({
   deliveryDate: z.string().date().optional().nullable(),
   paymentTerms: z.enum(['cash', 'online', 'net_7', 'net_15', 'net_30', 'net_45', 'net_60', 'credit']).optional(),
   notes: z.string().max(500).optional(),
+  finalAmount: z.coerce.number().finite().min(0).optional(),
   localDraftId: z.string().max(100).optional(),
   createdOffline: z.boolean().default(false),
 });
@@ -57,6 +62,7 @@ const createOrderSchema = z.object({
 const cancelSchema = z.object({
   reason: z.string().min(5, 'Please provide a cancellation reason').max(300),
 });
+const finalAmountSchema = z.object({ finalAmount: z.coerce.number().finite().min(0) });
 
 const legacyOrderSchema = z.object({
   id: z.union([z.string(), z.number()]).transform(String),
@@ -160,6 +166,18 @@ router.get('/', async (req, res, next) => {
 // ═══════════════════════════════════════════════
 // GET /api/orders/:id — Order detail
 // ═══════════════════════════════════════════════
+router.patch('/:id/final-amount', async (req, res, next) => {
+  try {
+    const parsed = finalAmountSchema.safeParse(req.body);
+    if (!parsed.success) return send400(res, { error: parsed.error.flatten().fieldErrors });
+    const updated = await updateOrderFinalAmount(req.params.id, parsed.data.finalAmount, req.user.id, req.user.role);
+    return sendSuccess(res, { data: updated, message: 'Deal amount updated.' });
+  } catch (err) {
+    if (err.statusCode) return res.status(err.statusCode).json({ success: false, error: err.message });
+    next(err);
+  }
+});
+
 router.get('/:id', async (req, res, next) => {
   try {
     const order = await getOrderDetail(req.params.id, req.user.id, req.user.role);

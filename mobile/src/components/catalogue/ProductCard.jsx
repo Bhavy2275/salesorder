@@ -29,11 +29,15 @@ const PLACEHOLDER_IMAGE = 'https://via.placeholder.com/300x200/EDE9FE/7C3AED?tex
 
 export default function ProductCard({ product }) {
   const addToCart = useCartStore((s) => s.addToCart);
+  const addFreeToCart = useCartStore((s) => s.addFreeToCart);
+  const getFreeQty = useCartStore((s) => s.items.find((item) => item.productId === product.id)?.free_qty || 0);
   const removeFromCart = useCartStore((s) => s.removeFromCart);
   const setQuantity = useCartStore((s) => s.setQuantity);
   const getItemQty = useCartStore((s) => s.getItemQty);
 
   const quantity = getItemQty(product.id);
+  const freeQty = getFreeQty;
+  const availableQty = product.available_qty ?? Math.max(0, (product.stock_qty || 0) - (product.reserved_qty || 0));
   const isOutOfStock = product.stock_status === 'out_of_stock' && !product.allow_backorder;
 
   // Format price with Indian locale (₹ XX,XX,XXX)
@@ -156,10 +160,18 @@ export default function ProductCard({ product }) {
             quantity={quantity}
             onAdd={handleAdd}
             onRemove={handleRemove}
-            maxQty={product.allow_backorder ? undefined : product.stock_qty}
-            disabled={isOutOfStock}
+            maxQty={product.allow_backorder ? undefined : Math.max(0, availableQty - freeQty)}
+            disabled={isOutOfStock || (!product.allow_backorder && freeQty >= availableQty)}
             size="sm"
           />
+          <Pressable
+            onPress={(event) => { event.stopPropagation(); addFreeToCart(product); }}
+            disabled={isOutOfStock || quantity + freeQty >= availableQty}
+            style={[styles.freeButton, (isOutOfStock || quantity + freeQty >= availableQty) && styles.disabledFreeButton]}
+            accessibilityLabel={`Add ${product.name} as a free item`}
+          >
+            <Text style={styles.freeButtonText}>+ Free</Text>
+          </Pressable>
         </View>
       </View>
     </Pressable>
@@ -294,4 +306,7 @@ const styles = StyleSheet.create({
     marginTop: 10,
     alignItems: 'flex-end',
   },
+  freeButton: { paddingHorizontal: 9, paddingVertical: 7, borderRadius: 8, backgroundColor: '#D1FAE5' },
+  disabledFreeButton: { opacity: 0.4 },
+  freeButtonText: { color: '#047857', fontSize: 11, fontWeight: '800' },
 });

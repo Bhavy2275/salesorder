@@ -165,7 +165,7 @@ export async function getWarehouseDailyStats() {
 async function confirmStockSaleForOrder(orderId) {
   const { data: items, error: itemsError } = await supabaseAdmin
     .from('order_items')
-    .select('product_id, quantity')
+    .select('product_id, quantity, free_qty')
     .eq('order_id', orderId);
 
   if (itemsError) throw itemsError;
@@ -173,7 +173,7 @@ async function confirmStockSaleForOrder(orderId) {
   for (const item of items || []) {
     const { error } = await supabaseAdmin.rpc('confirm_stock_sale', {
       p_product_id: item.product_id,
-      p_quantity: item.quantity,
+      p_quantity: item.quantity + (item.free_qty || 0),
     });
     if (error) throw error;
   }

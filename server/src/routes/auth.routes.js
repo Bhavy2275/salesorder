@@ -152,14 +152,6 @@ async function incrementFailedAttempts(userId) {
   return newCount;
 }
 
-// ─── Helper: reset failed login counter ──────────────────────────────────────
-async function resetFailedAttempts(userId) {
-  await supabaseAdmin
-    .from('users')
-    .update({ failed_login_attempts: 0, locked_until: null })
-    .eq('id', userId);
-}
-
 // ═══════════════════════════════════════════════
 // POST /api/auth/login
 // ═══════════════════════════════════════════════
@@ -207,10 +199,7 @@ router.post('/login', loginLimiter, async (req, res, next) => {
       });
     }
 
-    // ── 5. Successful auth — reset failure counter ────────────────────────────
-    await resetFailedAttempts(user.id);
-
-    // ── 6. Generate tokens ────────────────────────────────────────────────────
+    // ── 5. Generate tokens ────────────────────────────────────────────────────
     const { token: accessToken, jti: accessJti, expiresAt: accessExpiresAt } = generateAccessToken(user);
     const { token: refreshToken, family, expiresAt: refreshExpiresAt } = generateRefreshToken(user.id);
 
@@ -219,13 +208,15 @@ router.post('/login', loginLimiter, async (req, res, next) => {
     // Value: bcrypt hash of the refresh token
     // TTL: 7 days (matches JWT expiry)
     const refreshTokenHash = await hashToken(refreshToken);
-    await storeRefreshHash(user.id, family, refreshTokenHash);
-
-    // ── 8. Update last_login_at in DB ─────────────────────────────────────────
-    await supabaseAdmin
-      .from('users')
-      .update({ last_login_at: new Date().toISOString() })
-      .eq('id', user.id);
+    // Reset failed attempts and record activity in one DB round trip while
+    // persisting the refresh session independently.
+    await Promise.all([
+      storeRefreshHash(user.id, family, refreshTokenHash),
+      supabaseAdmin
+        .from('users')
+        .update({ failed_login_attempts: 0, locked_until: null, last_login_at: new Date().toISOString() })
+        .eq('id', user.id),
+    ]);
 
     // ── 9. Set refresh token in HttpOnly cookie (web) ─────────────────────────
     setRefreshCookie(res, refreshToken, refreshExpiresAt);

@@ -44,6 +44,8 @@ export default function CheckoutScreen() {
     printerError,
     cartItems,
     cartTotals,
+    finalAmount,
+    setFinalAmount,
     submitOrder,
     triggerSendOTP,
     submitOTP,
@@ -134,6 +136,8 @@ export default function CheckoutScreen() {
         {step === STEPS.REVIEW && (
           <Step1_ReviewOrder
             totals={cartTotals}
+            finalAmount={finalAmount}
+            onFinalAmountChange={setFinalAmount}
             onProceed={() => {
               // Move to step 2 (client details) — no API call yet
               // eslint-disable-next-line no-undef

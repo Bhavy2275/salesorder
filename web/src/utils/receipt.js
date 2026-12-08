@@ -20,7 +20,8 @@ const getTotals = (order) => {
   const gst = (order.items || []).reduce(
     (sum, item) => sum + ((Number(item.price) || 0) * (Number(item.quantity) || 0) * (Number(item.gst) || 0)) / 100, 0,
   );
-  return { subtotal, gst, total: Number(order.grand_total) || subtotal + gst };
+  const storedTotal = Number(order.grand_total);
+  return { subtotal, gst, total: Number.isFinite(storedTotal) ? storedTotal : subtotal + gst };
 };
 
 const paymentLabel = (value) => ({
@@ -56,7 +57,7 @@ export function downloadReceiptPdf(order) {
   const customerLines = (order.client?.address ? wrapName(order.client.address, 32).length * 3.5 : 0)
     + (order.client?.mobile ? 4 : 0) + (order.client?.alternate_mobile ? 4 : 0) + (order.client?.gstin ? 4 : 0);
   const hsnLines = items.filter(itemHsn).length * 3.5;
-  const height = Math.max(150, 98 + customerLines + hsnLines + rows.reduce((sum, row) => sum + row.nameLines.length * 4 + 8, 0) + 44);
+  const height = Math.max(150, 98 + customerLines + hsnLines + rows.reduce((sum, row) => sum + row.nameLines.length * 4 + 8 + (Number(row.item.free_qty) > 0 ? 5 : 0), 0) + (Number(order.discount_amount) > 0 ? 48 : 44));
   const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: [58, height] });
   const center = (text, y, size = 8, bold = true) => {
     pdf.setFont('courier', bold ? 'bold' : 'normal');
@@ -64,7 +65,7 @@ export function downloadReceiptPdf(order) {
     pdf.text(String(text), 29, y, { align: 'center', maxWidth: 52 });
   };
   const rule = (y) => {
-    pdf.setDrawColor(100);
+    pdf.setDrawColor(0);
     pdf.setLineWidth(0.2);
     pdf.line(3, y, 55, y);
   };
@@ -98,9 +99,15 @@ export function downloadReceiptPdf(order) {
     pdf.setFont('courier', 'bold');
     const hsn = itemHsn(item);
     if (hsn) { pdf.setFontSize(6); pdf.text(`HSN Number: ${hsn}`, 3, y); y += 3.5; pdf.setFontSize(7); }
-    pdf.text(`${item.quantity} ${item.unit || ''} x ${money(item.price)}`, 3, y);
-    pdf.text(money(item.price * item.quantity), 55, y, { align: 'right' });
-    y += 6;
+    if (Number(item.quantity) > 0) {
+      pdf.text(`${item.quantity} ${item.unit || ''} x ${money(item.price)}`, 3, y);
+      pdf.text(money(item.price * item.quantity), 55, y, { align: 'right' });
+      y += 6;
+    }
+    if (Number(item.free_qty) > 0) {
+      pdf.text(`FREE: ${item.free_qty} ${item.unit || ''} (${item.scheme_name || 'Salesperson deal'})`, 3, y, { maxWidth: 52 });
+      y += 5;
+    }
   }
 
   rule(y); y += 5;
@@ -108,6 +115,9 @@ export function downloadReceiptPdf(order) {
   pdf.setFontSize(7);
   pdf.text('Subtotal', 3, y); pdf.text(money(subtotal), 55, y, { align: 'right' }); y += 4;
   pdf.text('GST', 3, y); pdf.text(money(gst), 55, y, { align: 'right' }); y += 5;
+  if (Number(order.discount_amount) > 0) {
+    pdf.text('Deal discount', 3, y); pdf.text(`-${money(order.discount_amount)}`, 55, y, { align: 'right' }); y += 4;
+  }
   pdf.setFont('courier', 'bold');
   pdf.setFontSize(8);
   pdf.text('TOTAL', 3, y); pdf.text(money(total), 55, y, { align: 'right' }); y += 6;
@@ -133,12 +143,13 @@ export function printReceipt(order) {
     <section class="item">
       <div class="name">${escapeHtml(item.name)}</div>
       ${itemHsn(item) ? `<div class="muted">HSN Number: ${escapeHtml(itemHsn(item))}</div>` : ''}
-      <div class="row"><span>${escapeHtml(item.quantity)} ${escapeHtml(item.unit || '')} × ${escapeHtml(money(item.price))}</span><span>${escapeHtml(money(item.price * item.quantity))}</span></div>
+      ${Number(item.quantity) > 0 ? `<div class="row"><span>${escapeHtml(item.quantity)} ${escapeHtml(item.unit || '')} × ${escapeHtml(money(item.price))}</span><span>${escapeHtml(money(item.price * item.quantity))}</span></div>` : ''}
+      ${Number(item.free_qty) > 0 ? `<div class="muted">FREE: ${escapeHtml(item.free_qty)} ${escapeHtml(item.unit || '')} (${escapeHtml(item.scheme_name || 'Salesperson deal')})</div>` : ''}
     </section>`).join('');
   const html = `<!doctype html><html><head><meta charset="utf-8"><title>Receipt #${escapeHtml(order.order_number)}</title>
     <style>
       @page { size: 58mm auto; margin: 3mm 2mm; }
-      * { box-sizing: border-box; }
+      * { box-sizing: border-box; color: #000 !important; }
       body { width: 54mm; margin: 0 auto; color: #000; font: bold 9px/1.35 "Courier New", monospace; }
       h1, h2, p { margin: 0; }
       .center { text-align: center; }
@@ -147,7 +158,7 @@ export function printReceipt(order) {
       .business-name { font-size: 9px; overflow-wrap: anywhere; }
       .business-address { font-size: 7px; }
       .muted { font-size: 8px; }
-      .rule { border-top: 1px dashed #333; margin: 2mm 0; }
+      .rule { border-top: 1px dashed #000; margin: 2mm 0; }
       .item { margin: 2mm 0; }
       .name { font-weight: bold; overflow-wrap: anywhere; }
       .row { display: flex; justify-content: space-between; gap: 2mm; }
@@ -171,6 +182,7 @@ export function printReceipt(order) {
       <div class="rule"></div>${itemRows}<div class="rule"></div>
       <div class="row"><span>Subtotal</span><span>${escapeHtml(money(subtotal))}</span></div>
       <div class="row"><span>GST</span><span>${escapeHtml(money(gst))}</span></div>
+      ${Number(order.discount_amount) > 0 ? `<div class="row"><span>Deal discount</span><span>-${escapeHtml(money(order.discount_amount))}</span></div>` : ''}
       <div class="row total"><span>TOTAL</span><span>${escapeHtml(money(total))}</span></div>
       <div class="rule"></div><p>Payment: ${escapeHtml(paymentLabel(order.payment_terms))}</p>
       <p class="center thanks">Thank you for your business!</p>

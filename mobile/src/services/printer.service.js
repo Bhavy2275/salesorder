@@ -66,7 +66,9 @@ export function buildOrderReceipt(order) {
   for (const item of items) {
     builder.wrapped(item.product_name || item.name || 'Item', { columns: RECEIPT_COLUMNS });
     if (item.hsn_code || item.hsn) builder.line(`HSN Number: ${item.hsn_code || item.hsn}`);
-    builder.line(fitLine(`${item.quantity} ${item.unit || ''} x ${money(item.unit_price)}`, money(item.line_total)));
+    if (Number(item.quantity) > 0) {
+      builder.line(fitLine(`${item.quantity} ${item.unit || ''} x ${money(item.unit_price)}`, money(item.line_total)));
+    }
     if (Number(item.free_qty) > 0) {
       builder.wrapped(`  Free: ${item.free_qty} ${item.unit || ''} (${item.scheme_name || 'scheme'})`, { columns: RECEIPT_COLUMNS });
     }

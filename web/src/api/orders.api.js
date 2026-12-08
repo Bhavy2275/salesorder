@@ -62,5 +62,6 @@ export const ordersApi = {
     return toOrderDetail(data.data);
   },
   create: (payload) => api.post('/orders', payload).then((response) => response.data.data),
+  updateFinalAmount: (id, finalAmount) => api.patch(`/orders/${id}/final-amount`, { finalAmount }).then((response) => response.data.data),
   cancel: (id, reason) => api.patch(`/orders/${id}/cancel`, { reason }).then((response) => response.data.data),
 };

@@ -35,7 +35,12 @@ function buildClient() {
   }
 
   const client = new Redis(env.REDIS_URL, {
-    maxRetriesPerRequest: null,
+    // Fail requests promptly when Redis is unavailable instead of leaving
+    // auth commands queued for ioredis' unbounded retry window.
+    maxRetriesPerRequest: 1,
+    connectTimeout: 5000,
+    commandTimeout: 5000,
+    enableOfflineQueue: false,
     enableReadyCheck: false,
     lazyConnect: true,
     retryStrategy: (times) => {
